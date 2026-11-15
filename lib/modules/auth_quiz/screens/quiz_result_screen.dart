@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/quiz_models.dart';
 import '../services/quiz_history_repository.dart';
-
+import '../services/quiz_scorer.dart';
 class QuizResultScreen extends StatefulWidget {
   const QuizResultScreen({super.key});
 
@@ -13,14 +13,8 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   QuizResultArgs? _args;
   bool _saveStarted = false;
 
-  int get _correct {
-    final a = _args!;
-    int c = 0;
-    for (int i = 0; i < a.questions.length; i++) {
-      if (a.selected[i] == a.questions[i].correctIndex) c++;
-    }
-    return c;
-  }
+   int get _correct =>
+      QuizScorer.score(_args!.questions, _args!.selected).correct;
 
   @override
   void didChangeDependencies() {
@@ -44,8 +38,8 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         title: a.title.isEmpty ? 'Quiz' : a.title,
         totalQuestions: total,
         correctAnswers: correct,
-        percentage: total == 0 ? 0 : correct * 100 / total,
-        createdAt: DateTime.now(),
+        percentage:
+            QuizScorer.score(a.questions, a.selected).percentage,        createdAt: DateTime.now(),
         details: QuizAttempt.encodeDetails(a.questions, a.selected),
       ));
     } catch (_) {
