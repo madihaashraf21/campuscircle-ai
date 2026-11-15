@@ -13,7 +13,7 @@ class AppDatabase {
     final path = join(await getDatabasesPath(), 'campuscircle.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE quiz_attempts (
@@ -22,7 +22,8 @@ class AppDatabase {
             total_questions INTEGER NOT NULL,
             correct_answers INTEGER NOT NULL,
             percentage REAL NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            details TEXT
           )
         ''');
         await db.execute('''
@@ -46,6 +47,11 @@ class AppDatabase {
             created_at TEXT NOT NULL
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE quiz_attempts ADD COLUMN details TEXT');
+        }
       },
     );
   }

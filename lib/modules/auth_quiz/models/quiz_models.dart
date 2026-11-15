@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class QuizQuestion {
   final String question;
   final List<String> options;
@@ -25,6 +27,12 @@ class QuizQuestion {
       correctIndex: correct,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'question': question,
+        'options': options,
+        'correctIndex': correctIndex,
+      };
 }
 
 class QuizSession {
@@ -37,10 +45,12 @@ class QuizResultArgs {
   final String title;
   final List<QuizQuestion> questions;
   final List<int?> selected;
+  final bool saveToHistory;
   const QuizResultArgs({
     required this.title,
     required this.questions,
     required this.selected,
+    this.saveToHistory = true,
   });
 }
 
@@ -51,6 +61,7 @@ class QuizAttempt {
   final int correctAnswers;
   final double percentage;
   final DateTime createdAt;
+  final String? details;
 
   const QuizAttempt({
     this.id,
@@ -59,7 +70,37 @@ class QuizAttempt {
     required this.correctAnswers,
     required this.percentage,
     required this.createdAt,
+    this.details,
   });
+
+  static String encodeDetails(
+      List<QuizQuestion> questions, List<int?> selected) {
+    return jsonEncode({
+      'questions': questions.map((q) => q.toJson()).toList(),
+      'selected': selected,
+    });
+  }
+
+  QuizResultArgs? toReviewArgs() {
+    final raw = details;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final questions = (json['questions'] as List)
+          .map((q) => QuizQuestion.fromJson(q as Map<String, dynamic>))
+          .toList();
+      final selected =
+          (json['selected'] as List).map((e) => e as int?).toList();
+      return QuizResultArgs(
+        title: title,
+        questions: questions,
+        selected: selected,
+        saveToHistory: false,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Map<String, Object?> toMap() => {
         if (id != null) 'id': id,
@@ -68,6 +109,7 @@ class QuizAttempt {
         'correct_answers': correctAnswers,
         'percentage': percentage,
         'created_at': createdAt.toIso8601String(),
+        'details': details,
       };
 
   factory QuizAttempt.fromMap(Map<String, Object?> map) => QuizAttempt(
@@ -77,5 +119,6 @@ class QuizAttempt {
         correctAnswers: map['correct_answers'] as int,
         percentage: (map['percentage'] as num).toDouble(),
         createdAt: DateTime.parse(map['created_at'] as String),
+        details: map['details'] as String?,
       );
 }

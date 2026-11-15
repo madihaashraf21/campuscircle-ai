@@ -28,7 +28,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     final args = ModalRoute.of(context)?.settings.arguments;
     if (_args == null && args is QuizResultArgs) {
       _args = args;
-      if (!_saveStarted) {
+      if (args.saveToHistory && !_saveStarted) {
         _saveStarted = true;
         _saveAttempt();
       }
@@ -46,6 +46,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         correctAnswers: correct,
         percentage: total == 0 ? 0 : correct * 100 / total,
         createdAt: DateTime.now(),
+        details: QuizAttempt.encodeDetails(a.questions, a.selected),
       ));
     } catch (_) {
       if (!mounted) return;
@@ -82,8 +83,10 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Quiz Result'),
-        automaticallyImplyLeading: false,
+        title: Text(a.saveToHistory
+            ? 'Quiz Result'
+            : (a.title.isEmpty ? 'Quiz Review' : a.title)),
+        automaticallyImplyLeading: !a.saveToHistory,
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -108,17 +111,19 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           ),
           const SizedBox(height: 16),
           for (int i = 0; i < total; i++) _reviewCard(a, i),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                context, '/quiz-input', (r) => r.settings.name == '/'),
-            child: const Text('New quiz'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => Navigator.pushNamed(context, '/quiz-history'),
-            child: const Text('View history'),
-          ),
+          if (a.saveToHistory) ...[
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                  context, '/quiz-input', (r) => r.settings.name == '/'),
+              child: const Text('New quiz'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.pushNamed(context, '/quiz-history'),
+              child: const Text('View history'),
+            ),
+          ],
         ],
       ),
     );

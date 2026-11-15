@@ -43,6 +43,17 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
     }
   }
 
+  void _open(QuizAttempt attempt) {
+    final args = attempt.toReviewArgs();
+    if (args == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No details were saved for this attempt.')),
+      );
+      return;
+    }
+    Navigator.pushNamed(context, '/quiz-result', arguments: args);
+  }
+
   String _date(DateTime d) =>
       '${d.day}/${d.month}/${d.year}  ${d.hour}:${d.minute.toString().padLeft(2, '0')}';
 
@@ -101,9 +112,14 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Text('Tap an attempt to review its questions.'),
+              ),
               for (final a in items)
                 Card(
                   child: ListTile(
+                    onTap: () => _open(a),
                     title: Text(a.title),
                     subtitle: Text(_date(a.createdAt)),
                     trailing: Column(
