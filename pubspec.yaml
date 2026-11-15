@@ -39,6 +39,7 @@ dependencies:
   cloud_firestore: ^7.1.0
   sqflite: ^2.4.6
   path: ^1.9.1
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

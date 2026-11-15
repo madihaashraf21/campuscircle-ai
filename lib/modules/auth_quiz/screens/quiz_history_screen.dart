@@ -1,0 +1,143 @@
+import 'package:flutter/material.dart';
+import '../models/quiz_models.dart';
+import '../services/quiz_history_repository.dart';
+
+class QuizHistoryScreen extends StatefulWidget {
+  const QuizHistoryScreen({super.key});
+
+  @override
+  State<QuizHistoryScreen> createState() => _QuizHistoryScreenState();
+}
+
+class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
+  final _repo = QuizHistoryRepository();
+  late Future<List<QuizAttempt>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _repo.getAll();
+  }
+
+  void _reload() => setState(() => _future = _repo.getAll());
+
+  Future<void> _clear() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear history'),
+        content: const Text('Delete all quiz attempts? This cannot be undone.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes == true) {
+      await _repo.clear();
+      _reload();
+    }
+  }
+
+  void _open(QuizAttempt attempt) {
+    final args = attempt.toReviewArgs();
+    if (args == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No details were saved for this attempt.')),
+      );
+      return;
+    }
+    Navigator.pushNamed(context, '/quiz-result', arguments: args);
+  }
+
+  String _date(DateTime d) =>
+      '${d.day}/${d.month}/${d.year}  ${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Quiz History'),
+        actions: [
+          IconButton(
+            tooltip: 'Clear history',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: _clear,
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<QuizAttempt>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return const Center(child: Text('Could not load your history.'));
+          }
+          final items = snapshot.data ?? [];
+          if (items.isEmpty) {
+            return const Center(child: Text('No quizzes attempted yet.'));
+          }
+          final average =
+              items.map((e) => e.percentage).reduce((a, b) => a + b) /
+                  items.length;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Column(children: [
+                        Text('${items.length}',
+                            style: const TextStyle(
+                                fontSize: 24, fontWeight: FontWeight.bold)),
+                        const Text('Attempts'),
+                      ]),
+                      Column(children: [
+                        Text('${average.toStringAsFixed(0)}%',
+                            style: const TextStyle(
+                                fontSize: 24, fontWeight: FontWeight.bold)),
+                        const Text('Average score'),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Text('Tap an attempt to review its questions.'),
+              ),
+              for (final a in items)
+                Card(
+                  child: ListTile(
+                    onTap: () => _open(a),
+                    title: Text(a.title),
+                    subtitle: Text(_date(a.createdAt)),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('${a.correctAnswers}/${a.totalQuestions}',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('${a.percentage.toStringAsFixed(0)}%'),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
