@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "17187057718",
+    "project_id": "campuscircle-ai",
+    "storage_bucket": "campuscircle-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:17187057718:android:80ef8b53d0f55a06902897",
+        "android_client_info": {
+          "package_name": "com.campuscircle.campuscircle_ai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4IbCWZkn46gKSHQBtJSTaEJ0osgQXCIw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
