@@ -103,7 +103,7 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<int>(
-                value: _count,
+                initialValue: _count,
                 decoration: const InputDecoration(
                     labelText: 'Number of questions',
                     border: OutlineInputBorder()),

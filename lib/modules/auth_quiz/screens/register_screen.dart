@@ -104,7 +104,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<int>(
-                value: _semester,
+                initialValue: _semester,
                 decoration: const InputDecoration(
                     labelText: 'Semester', border: OutlineInputBorder()),
                 items: [
