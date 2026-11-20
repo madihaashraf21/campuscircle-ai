@@ -149,7 +149,7 @@ class _HubList extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (header != null) header!,
+        ?header,
         for (final item in items)
           Card(
             child: ListTile(

@@ -43,7 +43,7 @@ Do not build your own login. Madiha's module handles it.
 
 ## 4. SQLite tables (one database file: `campuscircle.db`)
 
-Madiha creates and opens the database. Table names are fixed:
+Madiha creates and opens the database in `lib/core/database/app_database.dart`. Database version is **2**. Table names are fixed:
 
 ```sql
 CREATE TABLE quiz_attempts (
@@ -52,7 +52,8 @@ CREATE TABLE quiz_attempts (
   total_questions INTEGER NOT NULL,
   correct_answers INTEGER NOT NULL,
   percentage REAL NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  details TEXT                -- added in version 2: questions and answers as JSON, used to review past attempts
 );
 
 CREATE TABLE summaries (

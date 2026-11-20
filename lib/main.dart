@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'core/app_routes.dart';
+import 'core/app_theme.dart';
 import 'core/auth_guard.dart';
 import 'core/home_screen.dart';
 import 'firebase_options.dart';
@@ -36,7 +37,7 @@ class CampusCircleApp extends StatelessWidget {
     return MaterialApp(
       title: 'CampusCircle AI',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+      theme: AppTheme.light,
       initialRoute: loggedIn ? '/' : '/login',
       routes: routes,
     );
