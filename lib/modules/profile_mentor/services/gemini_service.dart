@@ -10,11 +10,11 @@ class SummaryResult {
 }
 
 class GeminiService {
-  // Key env.json se aati hai. Kabhi code mein na likhna.
+  // The key comes from env.json. Never write it in the code.
   static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
 
-  // Pehla model fail ho to agla try hoga.
-  // "-latest" names hamesha Google ke current model par point karte hain.
+  // If one model fails, the next one is tried.
+  // "-latest" names always point to Google's current model.
   static const _models = [
     'gemini-flash-lite-latest',
     'gemini-flash-latest',
@@ -77,7 +77,7 @@ class GeminiService {
       } else if (code != 404) {
         lastError = 'Gemini is busy right now (error $code). Please try again.';
       }
-      // agla model try karo
+      // try the next model
     }
 
     throw Exception(lastError);

@@ -6,13 +6,19 @@ import '../models/mentorship_request.dart';
 class MentorshipService {
   final _db = FirebaseFirestore.instance;
 
-  // Sirf logged in user. Route guard login ke baghair yahan aane nahi deta.
+  // Only the logged in user. The route guard does not allow this screen without login.
   String get uid => FirebaseAuth.instance.currentUser!.uid;
 
+  // University of the user, taken from their email (part after "@")
+  String get emailDomain =>
+      (FirebaseAuth.instance.currentUser!.email ?? '').toLowerCase().split('@').last;
+
+  // Only seniors from the same university are shown
   Stream<List<Mentor>> seniors() {
     return _db
         .collection('users')
         .where('isSenior', isEqualTo: true)
+        .where('emailDomain', isEqualTo: emailDomain)
         .snapshots()
         .map((s) => s.docs.map((d) => Mentor.fromMap(d.id, d.data())).toList());
   }

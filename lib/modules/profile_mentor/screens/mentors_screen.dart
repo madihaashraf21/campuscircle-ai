@@ -43,7 +43,7 @@ class _MentorsScreenState extends State<MentorsScreen> {
                 }
                 final q = _query.trim().toLowerCase();
                 final mentors = snapshot.data!.where((m) {
-                  // apna naam list mein nahi dikhana
+                  // do not show the user their own name
                   if (m.uid == _service.uid) return false;
                   return m.name.toLowerCase().contains(q) ||
                       m.subjects.any((s) => s.toLowerCase().contains(q)) ||

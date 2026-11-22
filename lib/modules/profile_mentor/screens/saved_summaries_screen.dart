@@ -20,7 +20,7 @@ class _SavedSummariesScreenState extends State<SavedSummariesScreen> {
     _load();
   }
 
-  // SQLite se saari summaries lao (nayi sab se upar)
+  // Load all summaries from SQLite (newest first)
   Future<void> _load() async {
     try {
       final items = await _repo.getAll();
@@ -40,7 +40,7 @@ class _SavedSummariesScreenState extends State<SavedSummariesScreen> {
   }
 
   Future<void> _delete(SavedSummary s) async {
-    // 1. Pehle user se poochho
+    // 1. Ask the user first
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -59,11 +59,11 @@ class _SavedSummariesScreenState extends State<SavedSummariesScreen> {
     if (yes != true) return;
 
     try {
-      // 2. SQLite se us id wali row delete karo
+      // 2. Delete the row with this id from SQLite
       final count = await _repo.delete(s.id);
-      // 3. Database se list dobara lao, taake screen par wahi dikhe jo database mein hai
+      // 3. Load the list again so the screen matches the database
       await _load();
-      // 4. Result batao
+      // 4. Show the result
       _showMessage(count == 1 ? 'Summary deleted' : 'Summary was not found');
     } catch (e) {
       _showMessage('Could not delete summary.');
@@ -106,7 +106,7 @@ class _SavedSummariesScreenState extends State<SavedSummariesScreen> {
         ),
         for (final s in _items)
           Card(
-            // har card ki apni id, taake delete ke baad cards mix na hon
+            // each card has its own key so cards do not mix up after a delete
             key: ValueKey(s.id),
             child: ExpansionTile(
               title: Text(s.title),

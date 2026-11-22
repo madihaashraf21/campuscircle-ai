@@ -80,7 +80,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (yes == true) {
       await AuthService().logout();
-      if (mounted) Navigator.pushReplacementNamed(context, '/login');
+      if (mounted) {
+        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+      }
     }
   }
 

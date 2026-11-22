@@ -51,7 +51,7 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final mentor = ModalRoute.of(context)!.settings.arguments as Mentor;
-    // mentor ne subjects na likhe hon to "General" option
+    // if the mentor has no subjects, show a "General" option
     final subjects = mentor.subjects.isEmpty ? ['General'] : mentor.subjects;
 
     return Scaffold(
