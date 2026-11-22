@@ -14,6 +14,7 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
   final _messageController = TextEditingController();
   String? _subject;
   bool _sending = false;
+  bool _sent = false;
 
   @override
   void dispose() {
@@ -39,6 +40,7 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
         message: _messageController.text.trim(),
       );
       _messageController.clear();
+      _sent = true;
       _showMessage('Request sent');
     } catch (e) {
       _showMessage('Could not send request: $e');
@@ -49,6 +51,8 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final mentor = ModalRoute.of(context)!.settings.arguments as Mentor;
+    // mentor ne subjects na likhe hon to "General" option
+    final subjects = mentor.subjects.isEmpty ? ['General'] : mentor.subjects;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Mentor Details')),
@@ -68,13 +72,13 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: _subject,
+              initialValue: _subject,
               hint: const Text('Select subject'),
               decoration: const InputDecoration(
                 labelText: 'Subject',
                 border: OutlineInputBorder(),
               ),
-              items: mentor.subjects
+              items: subjects
                   .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                   .toList(),
               onChanged: (value) => setState(() => _subject = value),
@@ -89,9 +93,17 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _sending ? null : () => _sendRequest(mentor),
-              child: Text(_sending ? 'Sending...' : 'Send Request'),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed:
+                    _sending || _sent ? null : () => _sendRequest(mentor),
+                child: Text(_sent
+                    ? 'Request Sent ✓'
+                    : _sending
+                        ? 'Sending...'
+                        : 'Send Request'),
+              ),
             ),
           ],
         ),

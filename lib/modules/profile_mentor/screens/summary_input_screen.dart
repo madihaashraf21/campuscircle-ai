@@ -39,16 +39,28 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Notes Input')),
+      appBar: AppBar(
+        title: const Text('AI Notes Summary'),
+        actions: [
+          IconButton(
+            tooltip: 'Saved summaries',
+            icon: const Icon(Icons.save_alt),
+            onPressed: () => Navigator.pushNamed(context, '/saved-summaries'),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const Text(
+                'Paste your study notes and Gemini will summarize them.'),
+            const SizedBox(height: 16),
             TextField(
               controller: _titleController,
               decoration: const InputDecoration(
-                labelText: 'Title',
+                labelText: 'Title (for example: Flutter Widgets)',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -62,10 +74,14 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _generate,
-              child: const Text('Generate Summary'),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: _generate,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Generate summary'),
+              ),
             ),
           ],
         ),

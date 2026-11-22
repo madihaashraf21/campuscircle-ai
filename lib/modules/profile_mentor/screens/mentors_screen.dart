@@ -24,7 +24,7 @@ class _MentorsScreenState extends State<MentorsScreen> {
             padding: const EdgeInsets.all(16),
             child: TextField(
               decoration: const InputDecoration(
-                labelText: 'Search by name or subject',
+                labelText: 'Search by name, subject or semester',
                 prefixIcon: Icon(Icons.search),
                 border: OutlineInputBorder(),
               ),
@@ -41,10 +41,14 @@ class _MentorsScreenState extends State<MentorsScreen> {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final q = _query.toLowerCase();
+                final q = _query.trim().toLowerCase();
                 final mentors = snapshot.data!.where((m) {
+                  // apna naam list mein nahi dikhana
+                  if (m.uid == _service.uid) return false;
                   return m.name.toLowerCase().contains(q) ||
-                      m.subjects.any((s) => s.toLowerCase().contains(q));
+                      m.subjects.any((s) => s.toLowerCase().contains(q)) ||
+                      m.semester.toString() == q ||
+                      'semester ${m.semester}' == q;
                 }).toList();
 
                 if (mentors.isEmpty) {
