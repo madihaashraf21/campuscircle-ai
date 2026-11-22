@@ -15,13 +15,14 @@ class GeminiService {
   // Tried in this order. If one is missing, busy or out of quota,
   // the next one is used automatically.
   static const _models = [
-    'gemini-3.7-flash',
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest',
     'gemini-3.5-flash-lite',
-    'gemini-2.5-flash',
+    'gemini-3.6-flash',
   ];
 
   static const _maxNotesLength = 12000;
-  static const _timeoutPerModel = Duration(seconds: 45);
+  static const _timeoutPerModel = Duration(seconds: 25);
 
   Future<List<QuizQuestion>> generateQuiz(String notes, {int count = 5}) async {
     if (_apiKey.isEmpty) {
