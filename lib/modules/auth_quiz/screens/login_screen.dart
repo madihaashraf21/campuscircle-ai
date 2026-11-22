@@ -37,7 +37,8 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await _service.login(_email.text.trim(), _password.text);
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/');
+      // Clear the screen history so Back does not return to Login
+      Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
     } on FirebaseAuthException catch (e) {
       _showMessage(AuthService.messageFor(e));
     } catch (_) {
@@ -58,7 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await _service.sendPasswordReset(email);
       _showMessage(
-          'Password reset email sent. Check your inbox and spam folder.');
+          'Password reset email sent. Check your inbox.');
     } on FirebaseAuthException catch (e) {
       _showMessage(AuthService.messageFor(e));
     } catch (_) {
@@ -90,12 +91,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                      labelText: 'Email', border: OutlineInputBorder()),
+                      labelText: 'University email',
+                      border: OutlineInputBorder()),
                   validator: (v) {
                     final value = v?.trim() ?? '';
                     if (value.isEmpty) return 'Enter your email';
                     if (!_emailPattern.hasMatch(value)) {
                       return 'Enter a valid email';
+                    }
+                    if (!AuthService.isUniversityEmail(value)) {
+                      return 'Use your university email (ending in .edu.pk)';
                     }
                     return null;
                   },
@@ -141,8 +146,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      Navigator.pushReplacementNamed(context, '/register'),
+                  onPressed: () => Navigator.pushNamed(context, '/register'),
                   child: const Text("Don't have an account? Register"),
                 ),
               ],

@@ -19,6 +19,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   int? _semester;
   bool _loading = false;
   bool _hidePassword = true;
+  bool _hideConfirm = true;
+  bool _acceptedTerms = false;
   final _service = AuthService();
 
   @override
@@ -33,6 +35,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_acceptedTerms) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please accept the terms to continue')),
+      );
+      return;
+    }
     setState(() => _loading = true);
     try {
       await _service.register(
@@ -43,10 +51,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
         semester: _semester!,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created successfully')),
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Verify your email'),
+          content: Text(
+            'We sent a verification link to ${_email.text.trim()}.\n\n'
+            'Open the link, then log in.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
       );
-      Navigator.pushReplacementNamed(context, '/');
+      if (!mounted) return;
+      // Clear the screen history so Back does not return here
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -84,12 +107,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
-                    labelText: 'Email', border: OutlineInputBorder()),
+                    labelText: 'University email',
+                    hintText: 'yourid@university.edu.pk',
+                    border: OutlineInputBorder()),
                 validator: (v) {
                   final value = v?.trim() ?? '';
                   if (value.isEmpty) return 'Enter your email';
                   if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value)) {
                     return 'Enter a valid email';
+                  }
+                  if (!AuthService.isUniversityEmail(value)) {
+                    return 'Use your university email (ending in .edu.pk)';
                   }
                   return null;
                 },
@@ -135,13 +163,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _confirm,
-                obscureText: _hidePassword,
-                decoration: const InputDecoration(
-                    labelText: 'Confirm password', border: OutlineInputBorder()),
+                obscureText: _hideConfirm,
+                decoration: InputDecoration(
+                  labelText: 'Confirm password',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    icon: Icon(_hideConfirm
+                        ? Icons.visibility_off
+                        : Icons.visibility),
+                    onPressed: () =>
+                        setState(() => _hideConfirm = !_hideConfirm),
+                  ),
+                ),
                 validator: (v) =>
                     v != _password.text ? 'Passwords do not match' : null,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                value: _acceptedTerms,
+                onChanged: (v) => setState(() => _acceptedTerms = v ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text(
+                  'I will use CampusCircle only for academic help. '
+                  'Misuse can lead to my account being banned.',
+                  style: TextStyle(fontSize: 14),
+                ),
+              ),
+              const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -156,7 +205,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
               TextButton(
-                onPressed: () => Navigator.pushReplacementNamed(context, '/login'),
+                onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                    context, '/login', (route) => false),
                 child: const Text('Already have an account? Log in'),
               ),
             ],

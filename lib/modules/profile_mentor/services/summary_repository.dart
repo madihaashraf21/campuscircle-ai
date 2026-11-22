@@ -50,7 +50,7 @@ class SummaryRepository {
     }).toList();
   }
 
-  // Kitni rows delete hui wo return karta hai (1 = deleted, 0 = nahi mili)
+  // Returns how many rows were deleted (1 = deleted, 0 = not found)
   Future<int> delete(int id) async {
     final db = await AppDatabase.instance.database;
     return db.delete('summaries', where: 'id = ?', whereArgs: [id]);

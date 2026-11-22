@@ -2,8 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class ProfileService {
-  // Sirf logged in user. Route guard login ke baghair yahan aane nahi deta.
+  // Only the logged in user. The route guard does not allow this screen without login.
   String get uid => FirebaseAuth.instance.currentUser!.uid;
+
+  // University of the user, taken from their email (part after "@")
+  String get emailDomain =>
+      (FirebaseAuth.instance.currentUser!.email ?? '').toLowerCase().split('@').last;
 
   DocumentReference<Map<String, dynamic>> get _doc =>
       FirebaseFirestore.instance.collection('users').doc(uid);
@@ -30,6 +34,8 @@ class ProfileService {
       'subjects': subjects,
       'skills': skills,
       'isSenior': isSenior,
+      // Saved again here so older accounts also get it
+      'emailDomain': emailDomain,
     }, SetOptions(merge: true));
   }
 }
