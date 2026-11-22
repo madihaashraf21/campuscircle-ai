@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import '../../core/placeholder_screen.dart';
+import 'screens/mentor_details_screen.dart';
+import 'screens/mentors_screen.dart';
+import 'screens/profile_screen.dart';
+import 'screens/requests_screen.dart';
+import 'screens/saved_summaries_screen.dart';
+import 'screens/summary_input_screen.dart';
+import 'screens/summary_screen.dart';
 
 final Map<String, WidgetBuilder> profileMentorRoutes = {
-  '/summary-input': (context) => const PlaceholderScreen('Notes Input'),
-  '/summary': (context) => const PlaceholderScreen('AI Summary'),
-  '/saved-summaries': (context) => const PlaceholderScreen('Saved Summaries'),
-  '/profile': (context) => const PlaceholderScreen('Student Profile'),
-  '/mentors': (context) => const PlaceholderScreen('Senior Students'),
-  '/mentor-details': (context) => const PlaceholderScreen('Mentor Details'),
-  '/requests': (context) => const PlaceholderScreen('Mentorship Requests'),
+  '/summary-input': (context) => const SummaryInputScreen(),
+  '/summary': (context) => const SummaryScreen(),
+  '/saved-summaries': (context) => const SavedSummariesScreen(),
+  '/profile': (context) => const ProfileScreen(),
+  '/mentors': (context) => const MentorsScreen(),
+  '/mentor-details': (context) => const MentorDetailsScreen(),
+  '/requests': (context) => const RequestsScreen(),
 };
