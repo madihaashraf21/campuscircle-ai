@@ -6,8 +6,8 @@ import '../models/mentorship_request.dart';
 class MentorshipService {
   final _db = FirebaseFirestore.instance;
 
-  // Login na ho to testing ke liye fake id.
-  String get uid => FirebaseAuth.instance.currentUser?.uid ?? 'dev-test-user';
+  // Sirf logged in user. Route guard login ke baghair yahan aane nahi deta.
+  String get uid => FirebaseAuth.instance.currentUser!.uid;
 
   Stream<List<Mentor>> seniors() {
     return _db

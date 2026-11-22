@@ -2,10 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class ProfileService {
-  // Login na ho to testing ke liye ye fake id use hogi.
-  static const String _devUid = 'dev-test-user';
-
-  String get uid => FirebaseAuth.instance.currentUser?.uid ?? _devUid;
+  // Sirf logged in user. Route guard login ke baghair yahan aane nahi deta.
+  String get uid => FirebaseAuth.instance.currentUser!.uid;
 
   DocumentReference<Map<String, dynamic>> get _doc =>
       FirebaseFirestore.instance.collection('users').doc(uid);

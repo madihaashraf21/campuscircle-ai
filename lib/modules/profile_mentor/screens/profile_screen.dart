@@ -127,7 +127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: DropdownButtonFormField<int>(
-                        value: _semester,
+                        initialValue: _semester,
                         decoration: const InputDecoration(
                           labelText: 'Semester',
                           border: OutlineInputBorder(),
@@ -153,9 +153,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onChanged: (value) => setState(() => _isSenior = value),
                     ),
                     const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: _saving ? null : _save,
-                      child: Text(_saving ? 'Saving...' : 'Save Profile'),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: Text(_saving ? 'Saving...' : 'Save Profile'),
+                      ),
                     ),
                   ],
                 ),

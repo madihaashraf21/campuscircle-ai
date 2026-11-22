@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
@@ -12,15 +13,17 @@ class GeminiService {
   // Key env.json se aati hai. Kabhi code mein na likhna.
   static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
 
-  // Pehla model fail ho to agla try hoga (Madiha wale code jaisa).
+  // Pehla model fail ho to agla try hoga.
+  // "-latest" names hamesha Google ke current model par point karte hain.
   static const _models = [
-    'gemini-3.7-flash',
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest',
     'gemini-3.5-flash-lite',
-    'gemini-2.5-flash',
+    'gemini-3.6-flash',
   ];
 
   static const _maxNotesLength = 12000;
-  static const _timeoutPerModel = Duration(seconds: 45);
+  static const _timeoutPerModel = Duration(seconds: 25);
 
   Future<SummaryResult> summarize(String notes) async {
     if (_apiKey.isEmpty) {
@@ -39,22 +42,52 @@ class GeminiService {
         '"keyPoints": ["point one", "point two", "point three"]}\n\n'
         'Notes:\n$trimmed';
 
-    Object? lastError;
+    var lastError = 'Gemini is busy right now. Please try again in a minute.';
+
     for (final model in _models) {
+      http.Response response;
       try {
-        return await _callModel(model, prompt);
-      } catch (e) {
-        lastError = e;
+        response = await _post(model, prompt);
+      } on TimeoutException {
+        lastError = 'Gemini is taking too long. Please try again.';
+        continue;
+      } on http.ClientException {
+        throw Exception('No internet connection.');
       }
+
+      final code = response.statusCode;
+      if (code == 200) {
+        try {
+          return _parse(response.body);
+        } catch (_) {
+          lastError = 'Could not read the summary. Please try again.';
+          continue;
+        }
+      }
+
+      if (code == 401 ||
+          code == 403 ||
+          (code == 400 && response.body.contains('API key'))) {
+        throw Exception(
+            'Gemini rejected the API key. Check env.json and restart the app.');
+      }
+      if (code == 429) {
+        lastError =
+            'Daily or per-minute limit reached. Wait a minute and try again.';
+      } else if (code != 404) {
+        lastError = 'Gemini is busy right now (error $code). Please try again.';
+      }
+      // agla model try karo
     }
-    throw Exception('All models failed. Last error: $lastError');
+
+    throw Exception(lastError);
   }
 
-  Future<SummaryResult> _callModel(String model, String prompt) async {
+  Future<http.Response> _post(String model, String prompt) {
     final url = Uri.parse(
         'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent');
 
-    final response = await http
+    return http
         .post(
           url,
           headers: {
@@ -72,12 +105,10 @@ class GeminiService {
           }),
         )
         .timeout(_timeoutPerModel);
+  }
 
-    if (response.statusCode != 200) {
-      throw Exception('$model error ${response.statusCode}');
-    }
-
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
+  SummaryResult _parse(String responseBody) {
+    final body = jsonDecode(responseBody) as Map<String, dynamic>;
     final text =
         body['candidates'][0]['content']['parts'][0]['text'] as String;
 

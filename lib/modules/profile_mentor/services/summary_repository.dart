@@ -50,8 +50,9 @@ class SummaryRepository {
     }).toList();
   }
 
-  Future<void> delete(int id) async {
+  // Kitni rows delete hui wo return karta hai (1 = deleted, 0 = nahi mili)
+  Future<int> delete(int id) async {
     final db = await AppDatabase.instance.database;
-    await db.delete('summaries', where: 'id = ?', whereArgs: [id]);
+    return db.delete('summaries', where: 'id = ?', whereArgs: [id]);
   }
 }
