@@ -1,14 +1,30 @@
 import 'package:flutter/material.dart';
 import '../models/mentorship_request.dart';
 import '../services/mentorship_service.dart';
+import '../widgets/safety_actions.dart';
 
-class RequestsScreen extends StatelessWidget {
+class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final service = MentorshipService();
+  State<RequestsScreen> createState() => _RequestsScreenState();
+}
 
+class _RequestsScreenState extends State<RequestsScreen> {
+  final _service = MentorshipService();
+  late Stream<List<MentorshipRequest>> _received = _service.received();
+  late Stream<List<MentorshipRequest>> _sent = _service.sent();
+
+  // Reload both lists after a block
+  void _refresh() {
+    setState(() {
+      _received = _service.received();
+      _sent = _service.sent();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -21,9 +37,17 @@ class RequestsScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             _RequestList(
-                stream: service.received(), service: service, received: true),
+              stream: _received,
+              service: _service,
+              received: true,
+              onChanged: _refresh,
+            ),
             _RequestList(
-                stream: service.sent(), service: service, received: false),
+              stream: _sent,
+              service: _service,
+              received: false,
+              onChanged: _refresh,
+            ),
           ],
         ),
       ),
@@ -35,11 +59,13 @@ class _RequestList extends StatelessWidget {
   final Stream<List<MentorshipRequest>> stream;
   final MentorshipService service;
   final bool received;
+  final VoidCallback onChanged;
 
   const _RequestList({
     required this.stream,
     required this.service,
     required this.received,
+    required this.onChanged,
   });
 
   Color _color(String status) {
@@ -51,6 +77,26 @@ class _RequestList extends StatelessWidget {
       default:
         return Colors.orange;
     }
+  }
+
+  Widget _menu(BuildContext context, MentorshipRequest r) {
+    final otherUid = received ? r.fromUid : r.toUid;
+    final otherName = received ? r.fromName : 'this user';
+    return PopupMenuButton<String>(
+      onSelected: (value) async {
+        if (value == 'block') {
+          final blocked =
+              await blockUserFlow(context, service, otherUid, otherName);
+          if (blocked) onChanged();
+        } else {
+          await reportUserFlow(context, service, otherUid);
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'block', child: Text('Block')),
+        PopupMenuItem(value: 'report', child: Text('Report')),
+      ],
+    );
   }
 
   @override
@@ -78,7 +124,7 @@ class _RequestList extends StatelessWidget {
               side: BorderSide(color: _color(r.status)),
             );
 
-            Widget trailing = chip;
+            Widget trailing;
             if (received && r.status == 'pending') {
               trailing = Row(
                 mainAxisSize: MainAxisSize.min,
@@ -91,7 +137,13 @@ class _RequestList extends StatelessWidget {
                     icon: const Icon(Icons.close, color: Colors.red),
                     onPressed: () => service.updateStatus(r.id, 'rejected'),
                   ),
+                  _menu(context, r),
                 ],
+              );
+            } else {
+              trailing = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [chip, _menu(context, r)],
               );
             }
 

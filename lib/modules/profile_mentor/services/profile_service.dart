@@ -25,7 +25,10 @@ class ProfileService {
     required List<String> subjects,
     required List<String> skills,
     required bool isSenior,
+    required bool hideFromMentors,
   }) {
+    // Only Semester 5+ students can be seniors (also checked here)
+    final senior = isSenior && semester >= 5;
     return _doc.set({
       'name': name,
       'university': university,
@@ -33,7 +36,8 @@ class ProfileService {
       'semester': semester,
       'subjects': subjects,
       'skills': skills,
-      'isSenior': isSenior,
+      'isSenior': senior,
+      'hideFromMentors': senior && hideFromMentors,
       // Saved again here so older accounts also get it
       'emailDomain': emailDomain,
     }, SetOptions(merge: true));

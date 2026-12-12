@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/mentor.dart';
 import '../services/mentorship_service.dart';
+import '../widgets/safety_actions.dart';
 
 class MentorDetailsScreen extends StatefulWidget {
   const MentorDetailsScreen({super.key});
@@ -42,6 +43,8 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
       _messageController.clear();
       _sent = true;
       _showMessage('Request sent');
+    } on MentorshipException catch (e) {
+      _showMessage(e.message);
     } catch (e) {
       _showMessage('Could not send request: $e');
     }
@@ -55,7 +58,26 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
     final subjects = mentor.subjects.isEmpty ? ['General'] : mentor.subjects;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Mentor Details')),
+      appBar: AppBar(
+        title: const Text('Mentor Details'),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) async {
+              if (value == 'block') {
+                final blocked = await blockUserFlow(
+                    context, _service, mentor.uid, mentor.name);
+                if (blocked && context.mounted) Navigator.pop(context);
+              } else {
+                await reportUserFlow(context, _service, mentor.uid);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'block', child: Text('Block')),
+              PopupMenuItem(value: 'report', child: Text('Report')),
+            ],
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -67,7 +89,8 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
                     child: Text(mentor.name.isEmpty ? '?' : mentor.name[0])),
                 title: Text(mentor.name),
                 subtitle: Text(
-                    '${mentor.department} - Semester ${mentor.semester}'),
+                    '${mentor.department} - Semester ${mentor.semester}\n${mentor.matchScore}% Match'),
+                isThreeLine: true,
               ),
             ),
             const SizedBox(height: 16),
@@ -87,8 +110,9 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
             TextField(
               controller: _messageController,
               maxLines: 4,
+              maxLength: MentorshipService.maxMessageLength,
               decoration: const InputDecoration(
-                labelText: 'Message',
+                labelText: 'Message (required, max 200 characters)',
                 border: OutlineInputBorder(),
               ),
             ),

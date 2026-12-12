@@ -18,6 +18,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _skillsController = TextEditingController();
   int _semester = 1;
   bool _isSenior = false;
+  bool _hideFromMentors = false;
   bool _loading = true;
   bool _saving = false;
 
@@ -37,6 +38,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
+  // Only Semester 5+ students can be seniors
+  bool get _canBeSenior => _semester >= 5;
+
   List<String> _split(String text) => text
       .split(',')
       .map((e) => e.trim())
@@ -55,7 +59,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             List<String>.from(data['subjects'] ?? []).join(', ');
         _skillsController.text =
             List<String>.from(data['skills'] ?? []).join(', ');
-        _isSenior = data['isSenior'] ?? false;
+        _isSenior = (data['isSenior'] ?? false) && _semester >= 5;
+        _hideFromMentors = _isSenior && (data['hideFromMentors'] ?? false);
       }
     } catch (e) {
       _showMessage('Could not load profile: $e');
@@ -74,7 +79,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         semester: _semester,
         subjects: _split(_subjectsController.text),
         skills: _split(_skillsController.text),
-        isSenior: _isSenior,
+        isSenior: _isSenior && _canBeSenior,
+        hideFromMentors: _isSenior && _canBeSenior && _hideFromMentors,
       );
       _showMessage('Profile saved');
     } catch (e) {
@@ -139,8 +145,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: Text('Semester ${i + 1}'),
                           ),
                         ),
-                        onChanged: (value) =>
-                            setState(() => _semester = value!),
+                        onChanged: (value) => setState(() {
+                          _semester = value!;
+                          if (!_canBeSenior) {
+                            _isSenior = false;
+                            _hideFromMentors = false;
+                          }
+                        }),
                       ),
                     ),
                     _field('Subjects (comma separated)', _subjectsController,
@@ -149,9 +160,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         required: false),
                     SwitchListTile(
                       title: const Text('I am a senior (available as mentor)'),
+                      subtitle: _canBeSenior
+                          ? null
+                          : const Text('Available from Semester 5'),
                       value: _isSenior,
-                      onChanged: (value) => setState(() => _isSenior = value),
+                      onChanged: _canBeSenior
+                          ? (value) => setState(() {
+                                _isSenior = value;
+                                if (!value) _hideFromMentors = false;
+                              })
+                          : null,
                     ),
+                    if (_isSenior)
+                      SwitchListTile(
+                        title: const Text('Hide me from mentor list'),
+                        subtitle:
+                            const Text('Students will not see you in the mentor list'),
+                        value: _hideFromMentors,
+                        onChanged: (value) =>
+                            setState(() => _hideFromMentors = value),
+                      ),
                     const SizedBox(height: 16),
                     SizedBox(
                       height: 48,
