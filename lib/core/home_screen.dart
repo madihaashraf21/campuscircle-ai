@@ -1,6 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart' as p;
 import '../modules/auth_quiz/services/auth_service.dart';
+import '../modules/auth_quiz/widgets/weak_topic_card.dart';
 
 class _HubItem {
   final IconData icon;
@@ -55,12 +58,60 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+  TopicPerformance? _weakestTopic;
+
   static const _titles = [
     'CampusCircle AI',
     'Mentorship',
     'Study Resources',
     'AI Study',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWeakestTopic();
+  }
+
+  /// Reads quiz attempts from local SQLite safely without breaking existing DB tables.
+  Future<void> _loadWeakestTopic() async {
+    try {
+      final dbDir = await getDatabasesPath();
+      final dbPath = p.join(dbDir, 'campuscircle.db');
+      if (!await databaseExists(dbPath)) return;
+
+      final db = await openDatabase(dbPath, readOnly: true);
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%quiz%'",
+      );
+
+      if (tables.isEmpty) {
+        await db.close();
+        return;
+      }
+
+      final tableName = tables.first['name'] as String;
+      final rows = await db.query(tableName);
+      await db.close();
+
+      final history = rows
+          .map((row) {
+            final topic = (row['topic'] ?? row['title'] ?? row['subject'] ?? '').toString();
+            final score = int.tryParse((row['score'] ?? 0).toString()) ?? 0;
+            final total = int.tryParse((row['total'] ?? row['totalQuestions'] ?? 0).toString()) ?? 0;
+            return TopicPerformance(topic: topic, score: score, total: total);
+          })
+          .where((item) => item.topic.isNotEmpty && item.total > 0)
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _weakestTopic = WeakTopicAnalyzer.findWeakestTopic(history);
+      });
+    } catch (_) {
+      // Silently ignore if no quiz history exists yet
+    }
+  }
 
   Future<void> _confirmLogout() async {
     final yes = await showDialog<bool>(
@@ -86,6 +137,65 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _confirmDeleteAccount() async {
+    var typedPassword = '';
+    final password = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete account'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'This will permanently delete your profile, your mentorship '
+              'requests, and the quizzes, summaries and resources saved on '
+              'this phone. This cannot be undone.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              obscureText: true,
+              onChanged: (v) => typedPassword = v,
+              decoration: const InputDecoration(
+                labelText: 'Enter your password to confirm',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(ctx, typedPassword),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (password == null || password.isEmpty) return;
+
+    try {
+      await AuthService().deleteAccount(password);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your account has been deleted')),
+      );
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthService.messageFor(e))),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Could not delete the account. Please try again.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = FirebaseAuth.instance.currentUser?.displayName;
@@ -99,6 +209,17 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: 'Log out',
             icon: const Icon(Icons.logout),
             onPressed: _confirmLogout,
+          ),
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'delete') _confirmDeleteAccount();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('Delete account'),
+              ),
+            ],
           ),
         ],
       ),
@@ -116,14 +237,44 @@ class _HomeScreenState extends State<HomeScreen> {
                           fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   const Text('What would you like to do today?'),
+                  if (_weakestTopic != null) ...[
+                    const SizedBox(height: 12),
+                    WeakTopicCard(
+                      weakestTopic: _weakestTopic,
+                      onPracticeTopic: (topic) async {
+                        await Navigator.pushNamed(
+                          context,
+                          '/quiz-input',
+                          arguments: {'focusTopic': topic},
+                        );
+                        _loadWeakestTopic();
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
             items: _homeItems,
+            onNavigate: (route) async {
+              await Navigator.pushNamed(context, route);
+              _loadWeakestTopic();
+            },
           ),
-          const _HubList(items: _mentorshipItems),
-          const _HubList(items: _resourceItems),
-          const _HubList(items: _aiItems),
+          _HubList(
+            items: _mentorshipItems,
+            onNavigate: (route) => Navigator.pushNamed(context, route),
+          ),
+          _HubList(
+            items: _resourceItems,
+            onNavigate: (route) => Navigator.pushNamed(context, route),
+          ),
+          _HubList(
+            items: _aiItems,
+            onNavigate: (route) async {
+              await Navigator.pushNamed(context, route);
+              _loadWeakestTopic();
+            },
+          ),
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -144,14 +295,20 @@ class _HomeScreenState extends State<HomeScreen> {
 class _HubList extends StatelessWidget {
   final Widget? header;
   final List<_HubItem> items;
-  const _HubList({this.header, required this.items});
+  final ValueChanged<String> onNavigate;
+
+  const _HubList({
+    this.header,
+    required this.items,
+    required this.onNavigate,
+  });
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        ?header,
+        if (header != null) header!,
         for (final item in items)
           Card(
             child: ListTile(
@@ -166,7 +323,7 @@ class _HubList extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(item.subtitle),
               trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () => Navigator.pushNamed(context, item.route),
+              onTap: () => onNavigate(item.route),
             ),
           ),
       ],

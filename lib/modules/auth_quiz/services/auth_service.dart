@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/database/app_database.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -71,6 +72,29 @@ class AuthService {
   }
 
   Future<void> logout() => _auth.signOut();
+
+  // Deletes the account and all of the user's data.
+  // Firebase asks for the password again before an account can be deleted.
+  Future<void> deleteAccount(String password) async {
+    final user = _auth.currentUser!;
+    final credential = EmailAuthProvider.credential(
+      email: user.email!,
+      password: password,
+    );
+    await user.reauthenticateWithCredential(credential);
+
+    // Mentorship requests the user sent or received
+    final requests = _db.collection('mentorship_requests');
+    final sent = await requests.where('fromUid', isEqualTo: user.uid).get();
+    final received = await requests.where('toUid', isEqualTo: user.uid).get();
+    for (final doc in [...sent.docs, ...received.docs]) {
+      await doc.reference.delete();
+    }
+
+    await _db.collection('users').doc(user.uid).delete();
+    await AppDatabase.instance.clearAll();
+    await user.delete();
+  }
 
   static String messageFor(FirebaseAuthException e) {
     switch (e.code) {
