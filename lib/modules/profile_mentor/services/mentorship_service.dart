@@ -3,7 +3,18 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/mentor.dart';
 import '../models/mentorship_request.dart';
 
+/// Validation errors that are shown directly to the user.
+class MentorshipException implements Exception {
+  final String message;
+  const MentorshipException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class MentorshipService {
+  static const int maxMessageLength = 200;
+
   final _db = FirebaseFirestore.instance;
 
   // Only the logged in user. The route guard does not allow this screen without login.
@@ -13,14 +24,90 @@ class MentorshipService {
   String get emailDomain =>
       (FirebaseAuth.instance.currentUser!.email ?? '').toLowerCase().split('@').last;
 
-  // Only seniors from the same university are shown
+  // ---------------------------------------------------------------
+  // 1) Smart Match Score (total 100)
+  //    Department same: 40 | Semester gap +2..+4: 30 | Common subjects: 30
+  // ---------------------------------------------------------------
+  static int matchScore({
+    required String myDepartment,
+    required int mySemester,
+    required List<String> mySubjects,
+    required Mentor mentor,
+  }) {
+    var score = 0;
+
+    final dept = myDepartment.trim().toLowerCase();
+    if (dept.isNotEmpty && dept == mentor.department.trim().toLowerCase()) {
+      score += 40;
+    }
+
+    final gap = mentor.semester - mySemester;
+    if (gap >= 2 && gap <= 4) {
+      score += 30;
+    } else if (gap >= 1) {
+      score += 15; // senior is too far ahead (or only 1 semester ahead)
+    }
+
+    final mine = mySubjects
+        .map((s) => s.trim().toLowerCase())
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    if (mine.isNotEmpty) {
+      final theirs = mentor.subjects.map((s) => s.trim().toLowerCase()).toSet();
+      final common = mine.intersection(theirs).length;
+      score += (30 * common / mine.length).round();
+    }
+
+    return score.clamp(0, 100);
+  }
+
+  // Only seniors from the same university are shown.
+  // Hidden and blocked users are removed, a match score is added, best match first.
   Stream<List<Mentor>> seniors() {
     return _db
         .collection('users')
         .where('isSenior', isEqualTo: true)
         .where('emailDomain', isEqualTo: emailDomain)
         .snapshots()
-        .map((s) => s.docs.map((d) => Mentor.fromMap(d.id, d.data())).toList());
+        .asyncMap((snap) async {
+      final blocked = await blockedUids();
+      final meDoc = await _db.collection('users').doc(uid).get();
+      final me = meDoc.data() ?? {};
+      final myDept = (me['department'] as String?) ?? '';
+      final mySem = (me['semester'] as num?)?.toInt() ?? 1;
+      final mySubjects = List<String>.from(me['subjects'] ?? []);
+
+      final list = snap.docs
+          .map((d) => Mentor.fromMap(d.id, d.data()))
+          .where((m) => m.uid != uid && !m.hidden && !blocked.contains(m.uid))
+          .map((m) => m.withScore(matchScore(
+                myDepartment: myDept,
+                mySemester: mySem,
+                mySubjects: mySubjects,
+                mentor: m,
+              )))
+          .toList();
+
+      list.sort((a, b) {
+        final byScore = b.matchScore.compareTo(a.matchScore);
+        return byScore != 0 ? byScore : a.name.compareTo(b.name);
+      });
+      return list;
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // 2) Request validation
+  // ---------------------------------------------------------------
+  Future<bool> hasPendingRequest(String mentorUid) async {
+    final snap = await _db
+        .collection('mentorship_requests')
+        .where('fromUid', isEqualTo: uid)
+        .get();
+    return snap.docs.any((d) {
+      final data = d.data();
+      return data['toUid'] == mentorUid && data['status'] == 'pending';
+    });
   }
 
   Future<void> sendRequest({
@@ -28,6 +115,22 @@ class MentorshipService {
     required String subject,
     required String message,
   }) async {
+    final text = message.trim();
+    if (text.isEmpty) {
+      throw const MentorshipException('Please write a short message');
+    }
+    if (text.length > maxMessageLength) {
+      throw const MentorshipException(
+          'Message must be $maxMessageLength characters or less');
+    }
+    if ((await blockedUids()).contains(mentor.uid)) {
+      throw const MentorshipException('You cannot send a request to this user');
+    }
+    if (await hasPendingRequest(mentor.uid)) {
+      throw const MentorshipException(
+          'You already have a pending request to this mentor');
+    }
+
     final me = await _db.collection('users').doc(uid).get();
     final fromName = (me.data()?['name'] as String?) ?? 'Student';
     await _db.collection('mentorship_requests').add({
@@ -35,19 +138,63 @@ class MentorshipService {
       'toUid': mentor.uid,
       'fromName': fromName,
       'subject': subject,
-      'message': message,
+      'message': text,
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
 
+  // ---------------------------------------------------------------
+  // 4) Block / Report
+  // ---------------------------------------------------------------
+  // Users I blocked + users who blocked me.
+  Future<Set<String>> blockedUids() async {
+    final iBlocked = await _db
+        .collection('blocks')
+        .where('blockerUid', isEqualTo: uid)
+        .get();
+    final blockedMe = await _db
+        .collection('blocks')
+        .where('blockedUid', isEqualTo: uid)
+        .get();
+    return {
+      ...iBlocked.docs.map((d) => (d.data()['blockedUid'] ?? '').toString()),
+      ...blockedMe.docs.map((d) => (d.data()['blockerUid'] ?? '').toString()),
+    }..remove('');
+  }
+
+  Future<void> blockUser(String otherUid) {
+    return _db.collection('blocks').doc('${uid}_$otherUid').set({
+      'blockerUid': uid,
+      'blockedUid': otherUid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> reportUser(String otherUid, String reason) {
+    return _db.collection('reports').add({
+      'reporterUid': uid,
+      'reportedUid': otherUid,
+      'reason': reason,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Requests (blocked users filtered out)
+  // ---------------------------------------------------------------
   Stream<List<MentorshipRequest>> _requests(String field) {
     return _db
         .collection('mentorship_requests')
         .where(field, isEqualTo: uid)
         .snapshots()
-        .map((s) {
-      final list = s.docs.map(MentorshipRequest.fromDoc).toList();
+        .asyncMap((s) async {
+      final blocked = await blockedUids();
+      final list = s.docs
+          .map(MentorshipRequest.fromDoc)
+          .where((r) =>
+              !blocked.contains(field == 'toUid' ? r.fromUid : r.toUid))
+          .toList();
       list.sort((a, b) => (b.createdAt ?? DateTime.now())
           .compareTo(a.createdAt ?? DateTime.now()));
       return list;

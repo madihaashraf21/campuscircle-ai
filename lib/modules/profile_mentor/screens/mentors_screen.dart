@@ -11,7 +11,7 @@ class MentorsScreen extends StatefulWidget {
 
 class _MentorsScreenState extends State<MentorsScreen> {
   final _service = MentorshipService();
-  late final Stream<List<Mentor>> _stream = _service.seniors();
+  late Stream<List<Mentor>> _stream = _service.seniors();
   String _query = '';
 
   @override
@@ -43,8 +43,6 @@ class _MentorsScreenState extends State<MentorsScreen> {
                 }
                 final q = _query.trim().toLowerCase();
                 final mentors = snapshot.data!.where((m) {
-                  // do not show the user their own name
-                  if (m.uid == _service.uid) return false;
                   return m.name.toLowerCase().contains(q) ||
                       m.subjects.any((s) => s.toLowerCase().contains(q)) ||
                       m.semester.toString() == q ||
@@ -68,12 +66,24 @@ class _MentorsScreenState extends State<MentorsScreen> {
                         subtitle: Text(
                             '${m.department} - Semester ${m.semester}\n${m.subjects.join(', ')}'),
                         isThreeLine: true,
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          '/mentor-details',
-                          arguments: m,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _MatchBadge(score: m.matchScore),
+                            const Icon(Icons.chevron_right),
+                          ],
                         ),
+                        onTap: () async {
+                          await Navigator.pushNamed(
+                            context,
+                            '/mentor-details',
+                            arguments: m,
+                          );
+                          // reload the list when coming back (e.g. after a block)
+                          if (mounted) {
+                            setState(() => _stream = _service.seniors());
+                          }
+                        },
                       ),
                     );
                   },
@@ -82,6 +92,32 @@ class _MentorsScreenState extends State<MentorsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MatchBadge extends StatelessWidget {
+  final int score;
+  const _MatchBadge({required this.score});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(right: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        '$score% Match',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: scheme.onPrimaryContainer,
+        ),
       ),
     );
   }
