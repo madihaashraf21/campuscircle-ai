@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function myDomain() {
+      return request.auth.token.email.lower().split('@')[1];
+    }
+
+    // Profiles
+    match /users/{userId} {
+      allow read: if (signedIn() && request.auth.uid == userId)
+                  || (verified() && resource.data.emailDomain == myDomain());
+
+      allow create, update: if signedIn()
+                            && request.auth.uid == userId
+                            && request.resource.data.emailDomain == myDomain();
+
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    // Mentorship requests
+    match /mentorship_requests/{requestId} {
+      allow read: if verified()
+                  && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
+
+      allow create: if verified()
+                    && request.resource.data.fromUid == request.auth.uid
+                    && request.resource.data.toUid != request.auth.uid
+                    && request.resource.data.status == 'pending';
+
+      allow update: if verified()
+                    && request.auth.uid == resource.data.toUid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+                    && request.resource.data.status in ['accepted', 'rejected'];
+
+      allow delete: if signedIn()
+                    && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
+    }
+
+    // Shared Campus Study Resources (University-Isolated)
+    match /resources/{resourceId} {
+      allow read: if verified()
+                  && resource.data.emailDomain == myDomain();
+
+      allow create: if verified()
+                    && request.resource.data.authorUid == request.auth.uid
+                    && request.resource.data.emailDomain == myDomain()
+                    && request.resource.data.title is string
+                    && request.resource.data.title.size() > 0;
+
+      allow update, delete: if verified()
+                            && resource.data.authorUid == request.auth.uid;
+    }
+  }
+}

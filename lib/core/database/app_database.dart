@@ -55,4 +55,12 @@ class AppDatabase {
       },
     );
   }
+
+  // Removes everything saved on this phone (used when the account is deleted)
+  Future<void> clearAll() async {
+    final db = await database;
+    await db.delete('quiz_attempts');
+    await db.delete('summaries');
+    await db.delete('resources');
+  }
 }
