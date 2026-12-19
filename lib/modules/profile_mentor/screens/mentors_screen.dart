@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/fade_slide_in.dart';
 import '../models/mentor.dart';
 import '../services/mentorship_service.dart';
@@ -38,8 +39,14 @@ class _MentorsScreenState extends State<MentorsScreen> {
               stream: _stream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return const Center(
-                    child: Text('Could not load mentors. Check your internet.'),
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        friendlyError(snapshot.error, action: 'load mentors'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   );
                 }
                 if (!snapshot.hasData) {
