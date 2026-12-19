@@ -7,7 +7,8 @@ class CampusResource {
   final String id;
   final String title;
   final String subject;
-  final String semester;
+  final int semester;
+  final String category; // 'Notes' or 'Past Paper'
   final String content;
   final String? link;
   final String authorUid;
@@ -20,6 +21,7 @@ class CampusResource {
     required this.title,
     required this.subject,
     required this.semester,
+    this.category = 'Notes',
     required this.content,
     this.link,
     required this.authorUid,
@@ -35,7 +37,8 @@ class CampusResource {
       id: doc.id,
       title: (data['title'] ?? '') as String,
       subject: (data['subject'] ?? 'General') as String,
-      semester: (data['semester'] ?? 'All') as String,
+      semester: _readSemester(data['semester']),
+      category: (data['category'] ?? 'Notes') as String,
       content: (data['content'] ?? '') as String,
       link: data['link'] as String?,
       authorUid: (data['authorUid'] ?? '') as String,
@@ -45,11 +48,18 @@ class CampusResource {
     );
   }
 
+  // Older documents saved the semester as text, e.g. "3"
+  static int _readSemester(Object? value) {
+    if (value is num) return value.toInt();
+    return int.tryParse('$value') ?? 0;
+  }
+
   JsonMap toFirestore() {
     return {
       'title': title.trim(),
       'subject': subject.trim(),
-      'semester': semester.trim(),
+      'semester': semester,
+      'category': category,
       'content': content.trim(),
       if (link != null && link!.trim().isNotEmpty) 'link': link!.trim(),
       'authorUid': authorUid,
@@ -80,27 +90,33 @@ class FirestoreResourceRepository {
     return email.split('@')[1];
   }
 
-  Stream<List<CampusResource>> watchCampusResources({String? subjectFilter}) {
+  // All resources of my university, newest first.
+  // Category and semester filters run on the phone, so only one
+  // Firestore index is needed (see firestore.indexes.json).
+  Stream<List<CampusResource>> watchCampusResources({
+    String? category,
+    int? semester,
+  }) {
     final domain = _currentDomain();
-    Query query = _collection
+    final query = _collection
         .where('emailDomain', isEqualTo: domain)
         .orderBy('createdAt', descending: true);
 
-    if (subjectFilter != null &&
-        subjectFilter.isNotEmpty &&
-        subjectFilter != 'All') {
-      query = query.where('subject', isEqualTo: subjectFilter);
-    }
-
     return query.snapshots().map(
-          (snap) => snap.docs.map(CampusResource.fromFirestore).toList(),
+          (snap) => snap.docs
+              .map(CampusResource.fromFirestore)
+              .where((r) =>
+                  (category == null || r.category == category) &&
+                  (semester == null || r.semester == semester))
+              .toList(),
         );
   }
 
   Future<void> addCampusResource({
     required String title,
     required String subject,
-    required String semester,
+    required int semester,
+    required String category,
     required String content,
     String? link,
   }) async {
@@ -113,6 +129,7 @@ class FirestoreResourceRepository {
       title: title,
       subject: subject,
       semester: semester,
+      category: category,
       content: content,
       link: link,
       authorUid: user.uid,
@@ -122,6 +139,28 @@ class FirestoreResourceRepository {
     );
 
     await _collection.add(resource.toFirestore());
+  }
+
+  // Only the editable fields change. Author and university stay the same.
+  Future<void> updateCampusResource({
+    required String resourceId,
+    required String title,
+    required String subject,
+    required int semester,
+    required String category,
+    required String content,
+    String? link,
+  }) async {
+    await _collection.doc(resourceId).update({
+      'title': title.trim(),
+      'subject': subject.trim(),
+      'semester': semester,
+      'category': category,
+      'content': content.trim(),
+      'link': (link == null || link.trim().isEmpty)
+          ? FieldValue.delete()
+          : link.trim(),
+    });
   }
 
   Future<void> deleteCampusResource(String resourceId) async {
