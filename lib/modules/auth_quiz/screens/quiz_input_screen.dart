@@ -16,6 +16,23 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
   final _service = GeminiService();
   int _count = 5;
   bool _loading = false;
+  bool _filledFromArgs = false;
+
+  // Other screens can open this one with a topic and/or notes already filled in,
+  // e.g. {'focusTopic': 'Linked Lists'} from the weak-topic card on Home.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_filledFromArgs) return;
+    _filledFromArgs = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map) {
+      final topic = args['focusTopic'];
+      final notes = args['notes'];
+      if (topic is String) _topic.text = topic;
+      if (notes is String) _notes.text = notes;
+    }
+  }
 
   @override
   void dispose() {
