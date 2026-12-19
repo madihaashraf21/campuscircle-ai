@@ -249,10 +249,19 @@ class MentorshipService {
 
   Stream<List<MentorshipRequest>> sent() => _requests('fromUid');
 
+  // When the mentor accepts, their university email is added to the request,
+  // so only this student can contact them. Rejecting adds nothing.
   Future<void> updateStatus(String requestId, String status) {
+    final email = FirebaseAuth.instance.currentUser?.email;
     return _db.collection('mentorship_requests').doc(requestId).update({
       'status': status,
+      if (status == 'accepted' && email != null) 'mentorEmail': email,
     });
+  }
+
+  // The student can take back a request that is still pending
+  Future<void> cancelRequest(String requestId) {
+    return _db.collection('mentorship_requests').doc(requestId).delete();
   }
 
   Future<String> nameOf(String userId) async {
