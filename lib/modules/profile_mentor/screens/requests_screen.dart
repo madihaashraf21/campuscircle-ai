@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/fade_slide_in.dart';
 import '../models/mentorship_request.dart';
 import '../services/mentorship_service.dart';
 import '../widgets/safety_actions.dart';
@@ -240,23 +241,34 @@ class _RequestList extends StatelessWidget {
               );
             }
 
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person)),
-                title: received
-                    ? Text(r.fromName)
-                    : FutureBuilder<String>(
-                        future: service.nameOf(r.toUid),
-                        builder: (context, s) => Text(s.data ?? '...'),
-                      ),
-                subtitle: Text(
-                  [
-                    r.topic.isEmpty ? r.subject : '${r.subject} - ${r.topic}',
-                    if (r.message.isNotEmpty) r.message,
-                  ].join('\n'),
+            return FadeSlideIn(
+              key: ValueKey(r.id),
+              index: i,
+              child: Card(
+                child: ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.person)),
+                  title: received
+                      ? Text(r.fromName)
+                      : FutureBuilder<String>(
+                          future: service.nameOf(r.toUid),
+                          builder: (context, s) => Text(s.data ?? '...'),
+                        ),
+                  subtitle: Text(
+                    [
+                      r.topic.isEmpty ? r.subject : '${r.subject} - ${r.topic}',
+                      if (r.message.isNotEmpty) r.message,
+                    ].join('\n'),
+                  ),
+                  isThreeLine: r.message.isNotEmpty,
+                  // Buttons change to the status label with a fade
+                  trailing: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: KeyedSubtree(
+                      key: ValueKey(r.status),
+                      child: trailing,
+                    ),
+                  ),
                 ),
-                isThreeLine: r.message.isNotEmpty,
-                trailing: trailing,
               ),
             );
           },
