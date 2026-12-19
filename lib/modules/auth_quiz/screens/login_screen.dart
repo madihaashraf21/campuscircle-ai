@@ -257,8 +257,9 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
               validator: (v) {
                 final value = v?.trim() ?? '';
                 if (value.isEmpty) return 'Enter your email';
-                if (!_emailPattern.hasMatch(value))
+                if (!_emailPattern.hasMatch(value)) {
                   return 'Enter a valid email';
+                }
                 return null;
               },
             ),
