@@ -51,10 +51,13 @@ service cloud.firestore {
                     && request.resource.data.get('message', '') is string
                     && request.resource.data.get('message', '').size() <= 200;
 
+      // Only the mentor answers, once. When accepting, they may add their own email.
       allow update: if verified()
                     && request.auth.uid == resource.data.toUid
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-                    && request.resource.data.status in ['accepted', 'rejected'];
+                    && resource.data.status == 'pending'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'mentorEmail'])
+                    && request.resource.data.status in ['accepted', 'rejected']
+                    && request.resource.data.get('mentorEmail', request.auth.token.email) == request.auth.token.email;
 
       allow delete: if signedIn()
                     && (request.auth.uid == resource.data.fromUid
