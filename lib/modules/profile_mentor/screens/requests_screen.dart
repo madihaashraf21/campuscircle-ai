@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/fade_slide_in.dart';
@@ -135,6 +136,43 @@ class _RequestList extends StatelessWidget {
     }
   }
 
+  Future<void> _cancel(BuildContext context, MentorshipRequest r) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel request?'),
+        content: const Text(
+          'The mentor will no longer see this request. '
+          'You can send a new one later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel request'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !context.mounted) return;
+    try {
+      await service.cancelRequest(r.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Request cancelled')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyError(e, action: 'cancel it'))),
+        );
+      }
+    }
+  }
+
   Widget _statusLabel(String status) {
     final color = _color(status);
     return Container(
@@ -241,6 +279,19 @@ class _RequestList extends StatelessWidget {
                   _menu(context, r),
                 ],
               );
+            } else if (!received && r.status == 'pending') {
+              trailing = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _statusLabel(r.status),
+                  IconButton(
+                    icon: const Icon(Icons.undo),
+                    tooltip: 'Cancel request',
+                    onPressed: () => _cancel(context, r),
+                  ),
+                  _menu(context, r),
+                ],
+              );
             } else {
               trailing = Row(
                 mainAxisSize: MainAxisSize.min,
@@ -260,11 +311,23 @@ class _RequestList extends StatelessWidget {
                           future: service.nameOf(r.toUid),
                           builder: (context, s) => Text(s.data ?? '...'),
                         ),
-                  subtitle: Text(
-                    [
-                      r.topic.isEmpty ? r.subject : '${r.subject} - ${r.topic}',
-                      if (r.message.isNotEmpty) r.message,
-                    ].join('\n'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          r.topic.isEmpty
+                              ? r.subject
+                              : '${r.subject} - ${r.topic}',
+                          if (r.message.isNotEmpty) r.message,
+                        ].join('\n'),
+                      ),
+                      // After accepting, the student sees how to reach the mentor
+                      if (!received &&
+                          r.status == 'accepted' &&
+                          r.mentorEmail.isNotEmpty)
+                        _ContactChip(email: r.mentorEmail),
+                    ],
                   ),
                   isThreeLine: r.message.isNotEmpty,
                   // Buttons change to the status label with a fade
@@ -281,6 +344,31 @@ class _RequestList extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+// Shows the mentor's university email with a copy button
+class _ContactChip extends StatelessWidget {
+  final String email;
+  const _ContactChip({required this.email});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: ActionChip(
+        avatar: const Icon(Icons.email_outlined, size: 18),
+        label: Text(email, overflow: TextOverflow.ellipsis),
+        tooltip: 'Copy email',
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: email));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('Email copied')));
+          }
+        },
+      ),
     );
   }
 }
