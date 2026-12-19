@@ -15,6 +15,13 @@ service cloud.firestore {
       return request.auth.token.email.lower().split('@')[1];
     }
 
+    // Only students in semester 5 or above can turn on "I am a senior"
+    function seniorAllowed() {
+      let data = request.resource.data;
+      return data.get('isSenior', false) != true
+          || (data.get('semester', 0) is int && data.get('semester', 0) >= 5);
+    }
+
     // Profiles
     match /users/{userId} {
       allow read: if (signedIn() && request.auth.uid == userId)
@@ -22,7 +29,8 @@ service cloud.firestore {
 
       allow create, update: if signedIn()
                             && request.auth.uid == userId
-                            && request.resource.data.emailDomain == myDomain();
+                            && request.resource.data.emailDomain == myDomain()
+                            && seniorAllowed();
 
       allow delete: if signedIn() && request.auth.uid == userId;
     }
@@ -35,7 +43,11 @@ service cloud.firestore {
       allow create: if verified()
                     && request.resource.data.fromUid == request.auth.uid
                     && request.resource.data.toUid != request.auth.uid
-                    && request.resource.data.status == 'pending';
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.get('topic', '') is string
+                    && request.resource.data.get('topic', '').size() <= 60
+                    && request.resource.data.get('message', '') is string
+                    && request.resource.data.get('message', '').size() <= 200;
 
       allow update: if verified()
                     && request.auth.uid == resource.data.toUid
@@ -44,6 +56,33 @@ service cloud.firestore {
 
       allow delete: if signedIn()
                     && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
+    }
+
+    // Blocks. The document id is "<blockerUid>_<blockedUid>".
+    // Both people can read it (so each side hides the other),
+    // only the blocker can create or remove it.
+    match /blocks/{blockId} {
+      allow read: if verified()
+                  && request.auth.uid in [resource.data.blockerUid, resource.data.blockedUid];
+
+      allow create: if verified()
+                    && request.resource.data.blockerUid == request.auth.uid
+                    && request.resource.data.blockedUid is string
+                    && request.resource.data.blockedUid != request.auth.uid
+                    && blockId == request.auth.uid + '_' + request.resource.data.blockedUid;
+
+      allow delete: if verified() && resource.data.blockerUid == request.auth.uid;
+    }
+
+    // Reports. Users can only send a report. Nobody can read them from the app;
+    // they are checked in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if verified()
+                    && request.resource.data.reporterUid == request.auth.uid
+                    && request.resource.data.reportedUid is string
+                    && request.resource.data.reportedUid != request.auth.uid
+                    && request.resource.data.reason is string
+                    && request.resource.data.reason.size() <= 100;
     }
 
     // Shared Campus Study Resources (University-Isolated)
