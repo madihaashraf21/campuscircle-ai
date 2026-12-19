@@ -111,6 +111,21 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     label: Text(_saved ? 'Saved' : 'Save summary'),
                   ),
                 ),
+                const SizedBox(height: 12),
+                // Opens AI Quiz with the same notes already filled in
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      '/quiz-input',
+                      arguments: {'focusTopic': _title, 'notes': _notes},
+                    ),
+                    icon: const Icon(Icons.quiz_outlined),
+                    label: const Text('Make a quiz from these notes'),
+                  ),
+                ),
               ],
             ),
           );
