@@ -18,19 +18,24 @@ class WeakTopicAnalyzer {
   static TopicPerformance? findWeakestTopic(List<TopicPerformance> history) {
     if (history.isEmpty) return null;
 
+    // "DSA", "dsa " and "Dsa" are the same topic. The first spelling is shown.
     final grouped = <String, List<double>>{};
+    final displayName = <String, String>{};
     for (final item in history) {
-      grouped.putIfAbsent(item.topic, () => []).add(item.percentage);
+      final key = item.topic.trim().toLowerCase();
+      if (key.isEmpty) continue;
+      displayName.putIfAbsent(key, () => item.topic.trim());
+      grouped.putIfAbsent(key, () => []).add(item.percentage);
     }
 
     String? weakestTopic;
     double lowestAvg = 60.0;
 
-    grouped.forEach((topic, scores) {
+    grouped.forEach((key, scores) {
       final avg = scores.reduce((a, b) => a + b) / scores.length;
       if (avg < lowestAvg) {
         lowestAvg = avg;
-        weakestTopic = topic;
+        weakestTopic = displayName[key];
       }
     });
 
