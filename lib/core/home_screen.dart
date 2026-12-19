@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../modules/auth_quiz/services/auth_service.dart';
 import '../modules/auth_quiz/services/quiz_history_repository.dart';
 import '../modules/auth_quiz/widgets/weak_topic_card.dart';
+import 'app_theme.dart';
+import 'widgets/fade_slide_in.dart';
 
 class _HubItem {
   final IconData icon;
@@ -116,9 +118,23 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   int _tab = 0;
   TopicPerformance? _weakestTopic;
+
+  // Fades the page in each time a bottom tab is picked
+  late final AnimationController _tabFade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    value: 1,
+  );
+
+  void _openTab(int i) {
+    if (i == _tab) return;
+    setState(() => _tab = i);
+    _tabFade.forward(from: 0);
+  }
 
   static const _titles = [
     'CampusCircle AI',
@@ -131,6 +147,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadWeakestTopic();
+  }
+
+  @override
+  void dispose() {
+    _tabFade.dispose();
+    super.dispose();
   }
 
   // Finds the quiz topic with the lowest average score (under 60%).
@@ -253,7 +275,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_tab]),
+        title: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          child: Text(_titles[_tab], key: ValueKey(_tab)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Log out',
@@ -270,72 +295,82 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          _HubList(
-            header: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _GreetingCard(greeting: greeting),
-                  if (_weakestTopic != null) ...[
-                    const SizedBox(height: 12),
-                    WeakTopicCard(
-                      weakestTopic: _weakestTopic,
-                      onPracticeTopic: (topic) async {
-                        await Navigator.pushNamed(
-                          context,
-                          '/quiz-input',
-                          arguments: {'focusTopic': topic},
-                        );
-                        _loadWeakestTopic();
-                      },
-                    ),
+      body: FadeTransition(
+        opacity: CurvedAnimation(parent: _tabFade, curve: Curves.easeOut),
+        // The key makes the cards animate in again on every tab switch
+        child: KeyedSubtree(
+          key: ValueKey(_tab),
+          child: [
+            _HubList(
+              header: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _GreetingCard(greeting: greeting),
+                    if (_weakestTopic != null) ...[
+                      const SizedBox(height: 12),
+                      WeakTopicCard(
+                        weakestTopic: _weakestTopic,
+                        onPracticeTopic: (topic) async {
+                          await Navigator.pushNamed(
+                            context,
+                            '/quiz-input',
+                            arguments: {'focusTopic': topic},
+                          );
+                          _loadWeakestTopic();
+                        },
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
+              items: _homeItems,
+              onNavigate: (route) async {
+                await Navigator.pushNamed(context, route);
+                _loadWeakestTopic();
+              },
             ),
-            items: _homeItems,
-            onNavigate: (route) async {
-              await Navigator.pushNamed(context, route);
-              _loadWeakestTopic();
-            },
-          ),
-          _HubList(
-            items: _mentorshipItems,
-            onNavigate: (route) => Navigator.pushNamed(context, route),
-          ),
-          _HubList(
-            items: _resourceItems,
-            onNavigate: (route) => Navigator.pushNamed(context, route),
-          ),
-          _HubList(
-            items: _aiItems,
-            onNavigate: (route) async {
-              await Navigator.pushNamed(context, route);
-              _loadWeakestTopic();
-            },
-          ),
-        ],
+            _HubList(
+              items: _mentorshipItems,
+              onNavigate: (route) => Navigator.pushNamed(context, route),
+            ),
+            _HubList(
+              items: _resourceItems,
+              onNavigate: (route) => Navigator.pushNamed(context, route),
+            ),
+            _HubList(
+              items: _aiItems,
+              onNavigate: (route) async {
+                await Navigator.pushNamed(context, route);
+                _loadWeakestTopic();
+              },
+            ),
+          ][_tab],
+        ),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: _tab,
-        onTap: (i) => setState(() => _tab = i),
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.people),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: _openTab,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline),
+            selectedIcon: Icon(Icons.people),
             label: 'Mentorship',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.menu_book),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book),
             label: 'Resources',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.auto_awesome),
+          NavigationDestination(
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome),
             label: 'AI Study',
           ),
         ],
@@ -351,33 +386,51 @@ class _HubList extends StatelessWidget {
 
   const _HubList({this.header, required this.items, required this.onNavigate});
 
+  // A different colour for each card icon
+  static const _iconColors = [
+    AppColors.accent,
+    AppColors.primary,
+    AppColors.coral,
+    Color(0xFFE09A2B),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (header != null) header!,
-        for (final item in items)
-          Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 6,
-              ),
-              leading: CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                child: Icon(
-                  item.icon,
-                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+        if (header != null) FadeSlideIn(child: header!),
+        for (final (i, item) in items.indexed)
+          FadeSlideIn(
+            index: i + 1,
+            child: Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
                 ),
+                leading: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _iconColors[i % _iconColors.length].withValues(
+                      alpha: 0.15,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    item.icon,
+                    color: _iconColors[i % _iconColors.length],
+                  ),
+                ),
+                title: Text(
+                  item.title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(item.subtitle),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => onNavigate(item.route),
               ),
-              title: Text(
-                item.title,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(item.subtitle),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () => onNavigate(item.route),
             ),
           ),
       ],
