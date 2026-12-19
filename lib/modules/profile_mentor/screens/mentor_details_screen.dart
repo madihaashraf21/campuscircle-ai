@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/mentor.dart';
 import '../services/mentorship_service.dart';
 import '../widgets/safety_actions.dart';
@@ -12,6 +13,7 @@ class MentorDetailsScreen extends StatefulWidget {
 
 class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
   final _service = MentorshipService();
+  final _topicController = TextEditingController();
   final _messageController = TextEditingController();
   String? _subject;
   bool _sending = false;
@@ -19,6 +21,7 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
 
   @override
   void dispose() {
+    _topicController.dispose();
     _messageController.dispose();
     super.dispose();
   }
@@ -38,8 +41,10 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
       await _service.sendRequest(
         mentor: mentor,
         subject: _subject!,
+        topic: _topicController.text,
         message: _messageController.text.trim(),
       );
+      _topicController.clear();
       _messageController.clear();
       _sent = true;
       _showMessage('Request sent');
@@ -65,7 +70,11 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
             onSelected: (value) async {
               if (value == 'block') {
                 final blocked = await blockUserFlow(
-                    context, _service, mentor.uid, mentor.name);
+                  context,
+                  _service,
+                  mentor.uid,
+                  mentor.name,
+                );
                 if (blocked && context.mounted) Navigator.pop(context);
               } else {
                 await reportUserFlow(context, _service, mentor.uid);
@@ -86,10 +95,12 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
             Card(
               child: ListTile(
                 leading: CircleAvatar(
-                    child: Text(mentor.name.isEmpty ? '?' : mentor.name[0])),
+                  child: Text(mentor.name.isEmpty ? '?' : mentor.name[0]),
+                ),
                 title: Text(mentor.name),
                 subtitle: Text(
-                    '${mentor.department} - Semester ${mentor.semester}\n${mentor.matchScore}% Match'),
+                  '${mentor.department} - Semester ${mentor.semester}\n${mentor.matchScore}% Match',
+                ),
                 isThreeLine: true,
               ),
             ),
@@ -108,6 +119,17 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
             ),
             const SizedBox(height: 16),
             TextField(
+              controller: _topicController,
+              maxLength: MentorshipService.maxTopicLength,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Topic',
+                hintText: 'e.g. Linked lists, Normalization',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
               controller: _messageController,
               maxLines: 4,
               maxLength: MentorshipService.maxMessageLength,
@@ -120,13 +142,16 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
             SizedBox(
               height: 48,
               child: FilledButton(
-                onPressed:
-                    _sending || _sent ? null : () => _sendRequest(mentor),
-                child: Text(_sent
-                    ? 'Request Sent ✓'
-                    : _sending
-                        ? 'Sending...'
-                        : 'Send Request'),
+                onPressed: _sending || _sent
+                    ? null
+                    : () => _sendRequest(mentor),
+                child: Text(
+                  _sent
+                      ? 'Request Sent ✓'
+                      : _sending
+                      ? 'Sending...'
+                      : 'Send Request',
+                ),
               ),
             ),
           ],
