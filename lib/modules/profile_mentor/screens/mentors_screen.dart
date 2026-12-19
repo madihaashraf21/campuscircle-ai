@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/mentor.dart';
 import '../services/mentorship_service.dart';
 
@@ -36,7 +37,9 @@ class _MentorsScreenState extends State<MentorsScreen> {
               stream: _stream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Center(child: Text('Error: ${snapshot.error}'));
+                  return const Center(
+                    child: Text('Could not load mentors. Check your internet.'),
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
@@ -50,7 +53,28 @@ class _MentorsScreenState extends State<MentorsScreen> {
                 }).toList();
 
                 if (mentors.isEmpty) {
-                  return const Center(child: Text('No mentors found'));
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.person_search,
+                            size: 56,
+                            color: Theme.of(context).disabledColor,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            q.isEmpty
+                                ? 'No seniors from your university yet'
+                                : 'No mentors match "$q"',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
                 }
                 return ListView.builder(
                   itemCount: mentors.length,
@@ -58,13 +82,17 @@ class _MentorsScreenState extends State<MentorsScreen> {
                     final m = mentors[i];
                     return Card(
                       margin: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 6),
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       child: ListTile(
                         leading: CircleAvatar(
-                            child: Text(m.name.isEmpty ? '?' : m.name[0])),
+                          child: Text(m.name.isEmpty ? '?' : m.name[0]),
+                        ),
                         title: Text(m.name),
                         subtitle: Text(
-                            '${m.department} - Semester ${m.semester}\n${m.subjects.join(', ')}'),
+                          '${m.department} - Semester ${m.semester}\n${m.subjects.join(', ')}',
+                        ),
                         isThreeLine: true,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
