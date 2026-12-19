@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/quiz_models.dart';
 import '../services/quiz_history_repository.dart';
 
@@ -29,11 +30,13 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
         content: const Text('Delete all quiz attempts? This cannot be undone.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -47,11 +50,20 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
     final args = attempt.toReviewArgs();
     if (args == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No details were saved for this attempt.')),
+        const SnackBar(
+          content: Text('No details were saved for this attempt.'),
+        ),
       );
       return;
     }
     Navigator.pushNamed(context, '/quiz-result', arguments: args);
+  }
+
+  // Green for good, orange for okay, red for weak
+  Color _scoreColor(double percentage) {
+    if (percentage >= 75) return Colors.green;
+    if (percentage >= 50) return Colors.orange;
+    return Colors.red;
   }
 
   String _date(DateTime d) =>
@@ -81,11 +93,33 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
           }
           final items = snapshot.data ?? [];
           if (items.isEmpty) {
-            return const Center(child: Text('No quizzes attempted yet.'));
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.quiz_outlined,
+                    size: 56,
+                    color: Theme.of(context).disabledColor,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('No quizzes attempted yet.'),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      await Navigator.pushNamed(context, '/quiz-input');
+                      _reload();
+                    },
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Start a quiz'),
+                  ),
+                ],
+              ),
+            );
           }
           final average =
               items.map((e) => e.percentage).reduce((a, b) => a + b) /
-                  items.length;
+              items.length;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -95,18 +129,30 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Column(children: [
-                        Text('${items.length}',
+                      Column(
+                        children: [
+                          Text(
+                            '${items.length}',
                             style: const TextStyle(
-                                fontSize: 24, fontWeight: FontWeight.bold)),
-                        const Text('Attempts'),
-                      ]),
-                      Column(children: [
-                        Text('${average.toStringAsFixed(0)}%',
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Text('Attempts'),
+                        ],
+                      ),
+                      Column(
+                        children: [
+                          Text(
+                            '${average.toStringAsFixed(0)}%',
                             style: const TextStyle(
-                                fontSize: 24, fontWeight: FontWeight.bold)),
-                        const Text('Average score'),
-                      ]),
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Text('Average score'),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -126,10 +172,17 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text('${a.correctAnswers}/${a.totalQuestions}',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold)),
-                        Text('${a.percentage.toStringAsFixed(0)}%'),
+                        Text(
+                          '${a.correctAnswers}/${a.totalQuestions}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          '${a.percentage.toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            color: _scoreColor(a.percentage),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ),
                   ),
