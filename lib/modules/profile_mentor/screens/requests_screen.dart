@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/mentorship_request.dart';
 import '../services/mentorship_service.dart';
 import '../widgets/safety_actions.dart';
@@ -31,7 +32,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
         appBar: AppBar(
           title: const Text('Mentorship Requests'),
           bottom: const TabBar(
-            tabs: [Tab(text: 'Received'), Tab(text: 'Sent')],
+            tabs: [
+              Tab(text: 'Received'),
+              Tab(text: 'Sent'),
+            ],
           ),
         ),
         body: TabBarView(
@@ -79,14 +83,87 @@ class _RequestList extends StatelessWidget {
     }
   }
 
+  // Ask first, then accept or reject. Shows a message if it fails.
+  Future<void> _answer(
+    BuildContext context,
+    MentorshipRequest r,
+    String status,
+  ) async {
+    final accept = status == 'accepted';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(accept ? 'Accept request?' : 'Reject request?'),
+        content: Text(
+          accept
+              ? '${r.fromName} will see that you accepted.'
+              : '${r.fromName} will see that you rejected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(accept ? 'Accept' : 'Reject'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !context.mounted) return;
+
+    try {
+      await service.updateStatus(r.id, status);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(accept ? 'Request accepted' : 'Request rejected'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not update the request. Please try again.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _statusLabel(String status) {
+    final color = _color(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        status[0].toUpperCase() + status.substring(1),
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _menu(BuildContext context, MentorshipRequest r) {
     final otherUid = received ? r.fromUid : r.toUid;
     final otherName = received ? r.fromName : 'this user';
     return PopupMenuButton<String>(
       onSelected: (value) async {
         if (value == 'block') {
-          final blocked =
-              await blockUserFlow(context, service, otherUid, otherName);
+          final blocked = await blockUserFlow(
+            context,
+            service,
+            otherUid,
+            otherName,
+          );
           if (blocked) onChanged();
         } else {
           await reportUserFlow(context, service, otherUid);
@@ -105,25 +182,39 @@ class _RequestList extends StatelessWidget {
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(child: Text('Error: ${snapshot.error}'));
+          return const Center(
+            child: Text('Could not load requests. Check your internet.'),
+          );
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         final items = snapshot.data!;
         if (items.isEmpty) {
-          return const Center(child: Text('No requests yet'));
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.inbox_outlined,
+                  size: 56,
+                  color: Theme.of(context).disabledColor,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  received
+                      ? 'No one has sent you a request yet'
+                      : 'You have not sent any requests yet',
+                ),
+              ],
+            ),
+          );
         }
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: items.length,
           itemBuilder: (context, i) {
             final r = items[i];
-            final chip = Chip(
-              label: Text(r.status),
-              side: BorderSide(color: _color(r.status)),
-            );
-
             Widget trailing;
             if (received && r.status == 'pending') {
               trailing = Row(
@@ -131,11 +222,13 @@ class _RequestList extends StatelessWidget {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.check, color: Colors.green),
-                    onPressed: () => service.updateStatus(r.id, 'accepted'),
+                    tooltip: 'Accept',
+                    onPressed: () => _answer(context, r, 'accepted'),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close, color: Colors.red),
-                    onPressed: () => service.updateStatus(r.id, 'rejected'),
+                    tooltip: 'Reject',
+                    onPressed: () => _answer(context, r, 'rejected'),
                   ),
                   _menu(context, r),
                 ],
@@ -143,7 +236,7 @@ class _RequestList extends StatelessWidget {
             } else {
               trailing = Row(
                 mainAxisSize: MainAxisSize.min,
-                children: [chip, _menu(context, r)],
+                children: [_statusLabel(r.status), _menu(context, r)],
               );
             }
 
@@ -157,7 +250,11 @@ class _RequestList extends StatelessWidget {
                         builder: (context, s) => Text(s.data ?? '...'),
                       ),
                 subtitle: Text(
-                    r.message.isEmpty ? r.subject : '${r.subject}\n${r.message}'),
+                  [
+                    r.topic.isEmpty ? r.subject : '${r.subject} - ${r.topic}',
+                    if (r.message.isNotEmpty) r.message,
+                  ].join('\n'),
+                ),
                 isThreeLine: r.message.isNotEmpty,
                 trailing: trailing,
               ),
