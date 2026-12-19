@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/fade_slide_in.dart';
 import '../models/quiz_models.dart';
 import '../services/quiz_history_repository.dart';
 
@@ -131,8 +132,8 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                     children: [
                       Column(
                         children: [
-                          Text(
-                            '${items.length}',
+                          _CountUp(
+                            value: items.length,
                             style: const TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
@@ -143,8 +144,9 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                       ),
                       Column(
                         children: [
-                          Text(
-                            '${average.toStringAsFixed(0)}%',
+                          _CountUp(
+                            value: average.round(),
+                            suffix: '%',
                             style: const TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
@@ -162,28 +164,31 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Text('Tap an attempt to review its questions.'),
               ),
-              for (final a in items)
-                Card(
-                  child: ListTile(
-                    onTap: () => _open(a),
-                    title: Text(a.title),
-                    subtitle: Text(_date(a.createdAt)),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${a.correctAnswers}/${a.totalQuestions}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          '${a.percentage.toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            color: _scoreColor(a.percentage),
-                            fontWeight: FontWeight.w600,
+              for (final (i, a) in items.indexed)
+                FadeSlideIn(
+                  index: i,
+                  child: Card(
+                    child: ListTile(
+                      onTap: () => _open(a),
+                      title: Text(a.title),
+                      subtitle: Text(_date(a.createdAt)),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${a.correctAnswers}/${a.totalQuestions}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                        ),
-                      ],
+                          Text(
+                            '${a.percentage.toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              color: _scoreColor(a.percentage),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -191,6 +196,25 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+// A number that counts up from 0 when the screen opens
+class _CountUp extends StatelessWidget {
+  final int value;
+  final String suffix;
+  final TextStyle? style;
+
+  const _CountUp({required this.value, this.suffix = '', this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<int>(
+      tween: IntTween(begin: 0, end: value),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => Text('$v$suffix', style: style),
     );
   }
 }
