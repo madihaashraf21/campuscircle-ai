@@ -127,25 +127,29 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     final q = a.questions[i];
     final chosen = a.selected[i];
     final isCorrect = chosen == q.correctIndex;
+    // Lighter text colours in dark mode so they stay readable
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final good = dark ? Colors.green.shade300 : Colors.green.shade900;
+    final bad = dark ? Colors.red.shade300 : Colors.red.shade900;
     return Card(
-      color: isCorrect ? Colors.green.shade50 : Colors.red.shade50,
+      color: (isCorrect ? Colors.green : Colors.red)
+          .withValues(alpha: dark ? 0.18 : 0.08),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${i + 1}. ${q.question}',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w600, color: Colors.black87)),
+                style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             Text(
               'Your answer: ${chosen == null ? 'Not answered' : q.options[chosen]}',
               style: TextStyle(
-                  color: isCorrect ? Colors.green.shade900 : Colors.red.shade900),
+                  color: isCorrect ? good : bad),
             ),
             if (!isCorrect)
               Text('Correct answer: ${q.options[q.correctIndex]}',
-                  style: TextStyle(color: Colors.green.shade900)),
+                  style: TextStyle(color: good)),
           ],
         ),
       ),
