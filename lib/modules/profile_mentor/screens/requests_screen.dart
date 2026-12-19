@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/fade_slide_in.dart';
 import '../models/mentorship_request.dart';
 import '../services/mentorship_service.dart';
@@ -183,8 +184,14 @@ class _RequestList extends StatelessWidget {
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(
-            child: Text('Could not load requests. Check your internet.'),
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                friendlyError(snapshot.error, action: 'load requests'),
+                textAlign: TextAlign.center,
+              ),
+            ),
           );
         }
         if (!snapshot.hasData) {
