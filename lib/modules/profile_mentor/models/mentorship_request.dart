@@ -9,6 +9,7 @@ class MentorshipRequest {
   final String topic;
   final String message;
   final String status;
+  final String mentorEmail;
   final DateTime? createdAt;
 
   const MentorshipRequest({
@@ -20,6 +21,7 @@ class MentorshipRequest {
     this.topic = '',
     required this.message,
     required this.status,
+    this.mentorEmail = '',
     this.createdAt,
   });
 
@@ -37,6 +39,8 @@ class MentorshipRequest {
       topic: d['topic'] ?? '',
       message: d['message'] ?? '',
       status: d['status'] ?? 'pending',
+      // only set after the mentor accepts
+      mentorEmail: d['mentorEmail'] ?? '',
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
     );
   }
