@@ -216,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             const Text(
               'This will permanently delete your profile, your mentorship '
-              'requests, and the quizzes, summaries and resources saved on '
+              'requests, the resources you shared, and everything saved on '
               'this phone. This cannot be undone.',
             ),
             const SizedBox(height: 16),

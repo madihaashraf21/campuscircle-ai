@@ -93,7 +93,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
               Text(
                 'We sent a verification link to $email.\n\n'
                 'Open the link in your email. This screen will continue '
-                'by itself, or you can tap the button below.',
+                'by itself, or you can tap the button below.\n\n'
+                'No email? Check your Spam folder too.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
