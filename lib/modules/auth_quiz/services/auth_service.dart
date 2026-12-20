@@ -43,9 +43,8 @@ class AuthService {
       'emailDomain': domainOf(email),
     });
     // Send the verification link to the user's email
+    // The user stays logged in, but AuthGuard keeps the app locked until verified
     await user.sendEmailVerification();
-    // Sign out so the user has to verify the email and then log in
-    await _auth.signOut();
   }
 
   Future<void> resendVerification() async {
@@ -91,12 +90,20 @@ class AuthService {
         .collection('blocks')
         .where('blockerUid', isEqualTo: user.uid)
         .get();
+    // Resources the user shared. The rules only allow reading our own
+    // university, so the query needs emailDomain too.
+    final resources = await _db
+        .collection('resources')
+        .where('emailDomain', isEqualTo: domainOf(user.email!))
+        .where('authorUid', isEqualTo: user.uid)
+        .get();
 
     // One batch, so the data is deleted all together (a batch holds up to 500)
     final docs = [
       ...sent.docs,
       ...received.docs,
       ...blocks.docs,
+      ...resources.docs,
     ];
     for (var i = 0; i < docs.length; i += 450) {
       final batch = _db.batch();

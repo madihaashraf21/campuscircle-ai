@@ -51,25 +51,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         semester: _semester!,
       );
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Verify your email'),
-          content: Text(
-            'We sent a verification link to ${_email.text.trim()}.\n\n'
-            'Open the link, then log in.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      // Clear the screen history so Back does not return here
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+      // AuthGuard shows the Verify Email screen until the link is clicked.
+      // Clear the screen history so Back does not return here.
+      Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
