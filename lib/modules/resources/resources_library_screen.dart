@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/resource.dart';
 import '../../core/repositories/firestore_resource_repository.dart';
 import '../../core/repositories/sqlite_resource_repository.dart';
+import '../../core/utils/friendly_error.dart';
 
 class ResourcesLibraryScreen extends StatefulWidget {
   const ResourcesLibraryScreen({super.key});
@@ -19,6 +20,8 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
   final SqliteResourceRepository localRepo = SqliteResourceRepository();
   final TextEditingController searchController = TextEditingController();
 
+  late final Stream<List<CampusResource>> campusStream;
+
   Timer? debounceTimer;
   String debouncedQuery = '';
   String? selectedCategory;
@@ -30,6 +33,8 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
   @override
   void initState() {
     super.initState();
+    // Initialize stream once so filtering/bookmarking never reloads or resets scroll
+    campusStream = firestoreRepo.watchCampusResources();
     loadLocalBookmarks();
   }
 
@@ -81,8 +86,9 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
       );
 
       if (isCurrentlySaved) {
+        // Only unmark bookmark so existing local resources are never deleted
         if (existingIndex != -1 && allLocal[existingIndex].id != null) {
-          await localRepo.delete(allLocal[existingIndex].id!);
+          await localRepo.setBookmark(allLocal[existingIndex].id!, false);
         }
       } else {
         final combinedContent = [
@@ -124,8 +130,8 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to update bookmark: $e'),
-          backgroundColor: Colors.red,
+          content: Text(friendlyError(e, action: 'update bookmark')),
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     }
@@ -133,6 +139,8 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Campus Library'),
@@ -179,10 +187,7 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
           buildFilterRow(),
           Expanded(
             child: StreamBuilder<List<CampusResource>>(
-              stream: firestoreRepo.watchCampusResources(
-                category: selectedCategory,
-                semester: selectedSemester,
-              ),
+              stream: campusStream,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -195,14 +200,17 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.cloud_off,
                             size: 48,
-                            color: Colors.red,
+                            color: colorScheme.error,
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'Could not load campus resources.\n${snapshot.error}',
+                            friendlyError(
+                              snapshot.error,
+                              action: 'load campus resources',
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -220,14 +228,22 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                       .where((s) => s.isNotEmpty),
                 }.toList();
 
-                if (!subjects.contains(selectedSubject)) {
-                  selectedSubject = 'All';
-                }
+                final effectiveSubject = subjects.contains(selectedSubject)
+                    ? selectedSubject
+                    : 'All';
 
                 final filtered = allResources.where((r) {
+                  final matchesCategory =
+                      selectedCategory == null ||
+                      r.category == selectedCategory;
+
+                  final matchesSemester =
+                      selectedSemester == null ||
+                      r.semester == selectedSemester;
+
                   final matchesSubject =
-                      selectedSubject == 'All' ||
-                      r.subject.toLowerCase() == selectedSubject.toLowerCase();
+                      effectiveSubject == 'All' ||
+                      r.subject.toLowerCase() == effectiveSubject.toLowerCase();
 
                   final matchesQuery =
                       debouncedQuery.isEmpty ||
@@ -235,16 +251,21 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                       r.subject.toLowerCase().contains(debouncedQuery) ||
                       r.authorName.toLowerCase().contains(debouncedQuery);
 
-                  return matchesSubject && matchesQuery;
+                  return matchesCategory &&
+                      matchesSemester &&
+                      matchesSubject &&
+                      matchesQuery;
                 }).toList();
 
                 return Column(
                   children: [
-                    if (subjects.length > 1) buildSubjectChips(subjects),
+                    if (subjects.length > 1)
+                      buildSubjectChips(subjects, effectiveSubject),
                     Expanded(
                       child: filtered.isEmpty
                           ? buildEmptyState()
                           : ListView.builder(
+                              key: const PageStorageKey('campus_library_list'),
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                               itemCount: filtered.length,
                               itemBuilder: (context, index) {
@@ -323,7 +344,7 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
     );
   }
 
-  Widget buildSubjectChips(List subjects) {
+  Widget buildSubjectChips(List subjects, String effectiveSubject) {
     return SizedBox(
       height: 44,
       child: ListView.separated(
@@ -335,7 +356,7 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
           final subj = subjects[index];
           return FilterChip(
             label: Text(subj),
-            selected: selectedSubject == subj,
+            selected: effectiveSubject == subj,
             onSelected: (val) => setState(() => selectedSubject = subj),
           );
         },
@@ -345,6 +366,10 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
 
   Widget buildResourceCard(CampusResource item, bool isSaved) {
     final isPastPaper = item.category == 'Past Paper';
+    final colorScheme = Theme.of(context).colorScheme;
+    final accentColor = isPastPaper
+        ? colorScheme.secondary
+        : colorScheme.primary;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
@@ -368,15 +393,14 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: (isPastPaper ? Colors.orange : Colors.teal)
-                          .withValues(alpha: 0.12),
+                      color: accentColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       isPastPaper
                           ? Icons.description_outlined
                           : Icons.menu_book_outlined,
-                      color: isPastPaper ? Colors.orange : Colors.teal,
+                      color: accentColor,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -405,7 +429,7 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                     tooltip: isSaved ? 'Remove Bookmark' : 'Save Offline',
                     icon: Icon(
                       isSaved ? Icons.bookmark : Icons.bookmark_border,
-                      color: isSaved ? Colors.teal : null,
+                      color: isSaved ? colorScheme.primary : null,
                     ),
                     onPressed: () => toggleBookmark(item),
                   ),
@@ -417,12 +441,9 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  badge(
-                    item.category,
-                    isPastPaper ? Colors.orange : Colors.teal,
-                  ),
+                  badge(item.category, accentColor),
                   if (item.link != null && item.link!.trim().isNotEmpty)
-                    badge('Drive Link', Colors.green),
+                    badge('Drive Link', colorScheme.tertiary),
                   Text(
                     'By ${item.authorName}',
                     style: Theme.of(context).textTheme.bodySmall,
