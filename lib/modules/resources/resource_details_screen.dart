@@ -1,11 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/models/resource.dart';
 import '../../core/repositories/firestore_resource_repository.dart';
 import '../../core/repositories/sqlite_resource_repository.dart';
+import '../../core/utils/friendly_error.dart';
 
 class ResourceDetailsScreen extends StatefulWidget {
   const ResourceDetailsScreen({super.key});
@@ -15,51 +16,54 @@ class ResourceDetailsScreen extends StatefulWidget {
 }
 
 class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
-  final FirestoreResourceRepository _firestoreRepo =
+  final FirestoreResourceRepository firestoreRepo =
       FirestoreResourceRepository();
-  final SqliteResourceRepository _localRepo = SqliteResourceRepository();
+  final SqliteResourceRepository localRepo = SqliteResourceRepository();
 
-  bool _isBookmarked = false;
-  bool _isDeleting = false;
-  bool _checkedBookmark = false;
+  bool isBookmarked = false;
+  bool isDeleting = false;
+  bool checkedBookmark = false;
 
-  CampusResource? _campusResource;
-  Resource? _offlineResource;
+  CampusResource? campusResource;
+  Resource? offlineResource;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_checkedBookmark) return;
-    _checkedBookmark = true;
+    if (checkedBookmark) return;
+    checkedBookmark = true;
 
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args is CampusResource) {
-      _campusResource = args;
-      _checkIfBookmarked(args);
+      campusResource = args;
+      checkIfBookmarked(args);
     } else if (args is Resource) {
-      _offlineResource = args;
-      _isBookmarked = args.isBookmarked;
+      offlineResource = args;
+      isBookmarked = args.isBookmarked;
     }
   }
 
-  Future<void> _checkIfBookmarked(CampusResource item) async {
+  Future<void> checkIfBookmarked(CampusResource item) async {
     try {
-      final saved = await _localRepo.getBookmarked();
+      final saved = await localRepo.getBookmarked();
       final exists = saved.any(
         (r) =>
             r.title == item.title &&
             r.subject == item.subject &&
             r.semester == item.semester,
       );
-      if (mounted) setState(() => _isBookmarked = exists);
-    } catch (_) {}
+      if (mounted) setState(() => isBookmarked = exists);
+    } catch (e) {
+      // Ignore initial check error
+    }
   }
 
-  Future<void> _toggleBookmark() async {
+  Future<void> toggleBookmark() async {
+    final colorScheme = Theme.of(context).colorScheme;
     try {
-      if (_campusResource != null) {
-        final item = _campusResource!;
-        final allLocal = await _localRepo.getAll();
+      if (campusResource != null) {
+        final item = campusResource!;
+        final allLocal = await localRepo.getAll();
         final idx = allLocal.indexWhere(
           (r) =>
               r.title == item.title &&
@@ -67,11 +71,11 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
               r.semester == item.semester,
         );
 
-        if (_isBookmarked) {
+        if (isBookmarked) {
           if (idx != -1 && allLocal[idx].id != null) {
-            await _localRepo.delete(allLocal[idx].id!);
+            await localRepo.setBookmark(allLocal[idx].id!, false);
           }
-          if (mounted) setState(() => _isBookmarked = false);
+          if (mounted) setState(() => isBookmarked = false);
         } else {
           final combinedContent = [
             if (item.link != null && item.link!.trim().isNotEmpty)
@@ -80,9 +84,9 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
           ].join('\n\n');
 
           if (idx != -1 && allLocal[idx].id != null) {
-            await _localRepo.setBookmark(allLocal[idx].id!, true);
+            await localRepo.setBookmark(allLocal[idx].id!, true);
           } else {
-            await _localRepo.insert(
+            await localRepo.insert(
               Resource(
                 title: item.title,
                 subject: item.subject,
@@ -94,10 +98,10 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
               ),
             );
           }
-          if (mounted) setState(() => _isBookmarked = true);
+          if (mounted) setState(() => isBookmarked = true);
         }
-      } else if (_offlineResource != null && _offlineResource!.id != null) {
-        await _localRepo.delete(_offlineResource!.id!);
+      } else if (offlineResource != null && offlineResource!.id != null) {
+        await localRepo.setBookmark(offlineResource!.id!, false);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Removed from Saved Resources')),
@@ -110,7 +114,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _isBookmarked
+            isBookmarked
                 ? 'Saved to phone for offline access!'
                 : 'Removed from Saved Resources',
           ),
@@ -120,16 +124,17 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Bookmark action failed: $e'),
-          backgroundColor: Colors.red,
+          content: Text(friendlyError(e, action: 'update bookmark')),
+          backgroundColor: colorScheme.error,
         ),
       );
     }
   }
 
-  Future<void> _deleteCampusResource() async {
-    final item = _campusResource;
+  Future<void> deleteCampusResource() async {
+    final item = campusResource;
     if (item == null) return;
+    final colorScheme = Theme.of(context).colorScheme;
 
     final confirm = await showDialog<bool>(
       context: context,
@@ -145,7 +150,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: colorScheme.error),
             child: const Text('Delete'),
           ),
         ],
@@ -154,72 +159,77 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
 
     if (confirm != true) return;
 
-    setState(() => _isDeleting = true);
+    setState(() => isDeleting = true);
     try {
-      await _firestoreRepo.deleteCampusResource(item.id);
+      await firestoreRepo.deleteCampusResource(item.id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Resource deleted successfully.'),
-          backgroundColor: Colors.green,
-        ),
+        const SnackBar(content: Text('Resource deleted successfully.')),
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to delete resource: $e'),
-          backgroundColor: Colors.red,
+          content: Text(friendlyError(e, action: 'delete resource')),
+          backgroundColor: colorScheme.error,
         ),
       );
     } finally {
-      if (mounted) setState(() => _isDeleting = false);
+      if (mounted) setState(() => isDeleting = false);
     }
   }
 
-  void _openPaperLink(String rawLink) {
+  Future<void> openPaperLink(String rawLink) async {
     final cleanLink = rawLink.replaceFirst('Link: ', '').trim();
-    Clipboard.setData(ClipboardData(text: cleanLink));
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Paper / Notes Link'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Link copied to clipboard! Paste it in your browser to view or download:',
-            ),
-            const SizedBox(height: 12),
-            SelectableText(
-              cleanLink,
-              style: const TextStyle(
-                color: Colors.teal,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+    final uri = Uri.tryParse(cleanLink);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    if (uri == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('This resource link is invalid.'),
+          backgroundColor: colorScheme.error,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+      );
+      return;
+    }
+
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        await Clipboard.setData(ClipboardData(text: cleanLink));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open browser. Link copied to clipboard!'),
           ),
-        ],
-      ),
-    );
+        );
+      }
+    } catch (e) {
+      await Clipboard.setData(ClipboardData(text: cleanLink));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(friendlyError(e, action: 'open paper link')),
+          backgroundColor: colorScheme.error,
+        ),
+      );
+    }
   }
 
-  void _generateQuizFromNote(String title, String content) {
+  void generateQuizFromNote(String title, String content) {
     if (content.trim().length < 50) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'This resource has too little text notes to generate a quiz (minimum 50 characters needed).',
+        SnackBar(
+          content: const Text(
+            'This resource needs at least 50 characters of notes to generate a quiz.',
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
       return;
@@ -232,7 +242,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
     );
   }
 
-  String _formatDate(DateTime dt) {
+  String formatDate(DateTime dt) {
     final day = dt.day.toString().padLeft(2, '0');
     final month = dt.month.toString().padLeft(2, '0');
     return '$day/$month/${dt.year}';
@@ -240,8 +250,9 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final campus = _campusResource;
-    final offline = _offlineResource;
+    final campus = campusResource;
+    final offline = offlineResource;
+    final colorScheme = Theme.of(context).colorScheme;
 
     if (campus == null && offline == null) {
       return Scaffold(
@@ -277,9 +288,9 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
         title: const Text('Resource Details'),
         actions: [
           IconButton(
-            tooltip: _isBookmarked ? 'Remove Bookmark' : 'Save Offline',
-            icon: Icon(_isBookmarked ? Icons.bookmark : Icons.bookmark_border),
-            onPressed: _toggleBookmark,
+            tooltip: isBookmarked ? 'Remove Bookmark' : 'Save Offline',
+            icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border),
+            onPressed: toggleBookmark,
           ),
           if (isOwner) ...[
             IconButton(
@@ -298,14 +309,14 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
             ),
             IconButton(
               tooltip: 'Delete Resource',
-              icon: _isDeleting
+              icon: isDeleting
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.delete_outline),
-              onPressed: _isDeleting ? null : _deleteCampusResource,
+              onPressed: isDeleting ? null : deleteCampusResource,
             ),
           ],
         ],
@@ -339,7 +350,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
                       Text(
                         'Subject: $subject',
                         style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(color: Colors.teal),
+                            ?.copyWith(color: colorScheme.primary),
                       ),
                       const Divider(height: 24),
                       Row(
@@ -348,7 +359,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Uploaded by $authorName • ${_formatDate(createdAt)}',
+                              'Uploaded by $authorName • ${formatDate(createdAt)}',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
@@ -361,7 +372,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
               if (link != null && link.trim().isNotEmpty) ...[
                 const SizedBox(height: 14),
                 ElevatedButton.icon(
-                  onPressed: () => _openPaperLink(link!),
+                  onPressed: () => openPaperLink(link!),
                   icon: const Icon(Icons.open_in_new),
                   label: const Text('Open paper'),
                 ),
@@ -369,7 +380,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
               if (notesContent.trim().isNotEmpty) ...[
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
-                  onPressed: () => _generateQuizFromNote(title, notesContent),
+                  onPressed: () => generateQuizFromNote(title, notesContent),
                   icon: const Icon(Icons.auto_awesome),
                   label: const Text('Generate Quiz from this Note'),
                 ),

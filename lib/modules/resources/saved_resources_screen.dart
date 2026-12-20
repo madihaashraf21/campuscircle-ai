@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/models/resource.dart';
 import '../../core/repositories/sqlite_resource_repository.dart';
+import '../../core/utils/friendly_error.dart';
 
 class SavedResourcesScreen extends StatefulWidget {
   const SavedResourcesScreen({super.key});
@@ -12,40 +12,40 @@ class SavedResourcesScreen extends StatefulWidget {
 }
 
 class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
-  final SqliteResourceRepository _localRepo = SqliteResourceRepository();
-  List<Resource> _savedResources = [];
-  bool _isLoading = true;
+  final SqliteResourceRepository localRepo = SqliteResourceRepository();
+  List<Resource> savedResources = [];
+  bool isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadSaved();
+    loadSaved();
   }
 
-  Future<void> _loadSaved() async {
-    setState(() => _isLoading = true);
+  Future<void> loadSaved() async {
+    setState(() => isLoading = true);
     try {
-      final items = await _localRepo.getBookmarked();
+      final items = await localRepo.getBookmarked();
       if (!mounted) return;
-      setState(() => _savedResources = items);
+      setState(() => savedResources = items);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not load saved resources: $e'),
-          backgroundColor: Colors.red,
+          content: Text(friendlyError(e, action: 'load saved resources')),
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
-  Future<void> _removeBookmark(Resource item) async {
+  Future<void> removeBookmark(Resource item) async {
     if (item.id == null) return;
     try {
-      await _localRepo.delete(item.id!);
-      await _loadSaved();
+      await localRepo.setBookmark(item.id!, false);
+      await loadSaved();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Removed from Saved Resources')),
@@ -54,8 +54,8 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to remove bookmark: $e'),
-          backgroundColor: Colors.red,
+          content: Text(friendlyError(e, action: 'remove bookmark')),
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     }
@@ -63,11 +63,13 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Saved Resources (Offline)')),
-      body: _isLoading
+      body: isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _savedResources.isEmpty
+          : savedResources.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -96,9 +98,9 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: _savedResources.length,
+              itemCount: savedResources.length,
               itemBuilder: (context, index) {
-                final item = _savedResources[index];
+                final item = savedResources[index];
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   child: ListTile(
@@ -107,8 +109,8 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
                       vertical: 8,
                     ),
                     leading: CircleAvatar(
-                      backgroundColor: Colors.teal.withValues(alpha: 0.12),
-                      child: const Icon(Icons.bookmark, color: Colors.teal),
+                      backgroundColor: colorScheme.primaryContainer,
+                      child: Icon(Icons.bookmark, color: colorScheme.primary),
                     ),
                     title: Text(
                       item.title,
@@ -126,8 +128,11 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
                     ),
                     trailing: IconButton(
                       tooltip: 'Remove Bookmark',
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
-                      onPressed: () => _removeBookmark(item),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: colorScheme.error,
+                      ),
+                      onPressed: () => removeBookmark(item),
                     ),
                     onTap: () async {
                       await Navigator.pushNamed(
@@ -135,7 +140,7 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
                         '/resource-details',
                         arguments: item,
                       );
-                      _loadSaved();
+                      loadSaved();
                     },
                   ),
                 );
