@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../core/models/resource.dart';
+import '../../core/repositories/firestore_resource_repository.dart';
 import '../../core/repositories/sqlite_resource_repository.dart';
 
 class ResourcesLibraryScreen extends StatefulWidget {
@@ -10,68 +14,118 @@ class ResourcesLibraryScreen extends StatefulWidget {
 }
 
 class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
-  final SqliteResourceRepository _repository = SqliteResourceRepository();
-  final TextEditingController _searchController = TextEditingController();
+  final FirestoreResourceRepository firestoreRepo =
+      FirestoreResourceRepository();
+  final SqliteResourceRepository localRepo = SqliteResourceRepository();
+  final TextEditingController searchController = TextEditingController();
 
-  List<Resource> _resources = [];
-  bool _isLoading = true;
-  String _selectedCategory = 'All';
-  int? _selectedSemester;
+  Timer? debounceTimer;
+  String debouncedQuery = '';
+  String? selectedCategory;
+  int? selectedSemester;
+  String selectedSubject = 'All';
 
-  final List<String> _categories = ['All', 'Notes', 'Past Paper'];
-    final List<int> _semesters = List.generate(8, (i) => i + 1);
-
+  Set<String> bookmarkedKeys = {};
 
   @override
   void initState() {
     super.initState();
-    _loadResources();
+    loadLocalBookmarks();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    debounceTimer?.cancel();
+    searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadResources() async {
-    setState(() => _isLoading = true);
+  Future<void> loadLocalBookmarks() async {
     try {
-      final results = await _repository.search(
-        query: _searchController.text,
-        category: _selectedCategory == 'All' ? null : _selectedCategory,
-        semester: _selectedSemester,
-      );
-      if (mounted) {
-        setState(() {
-          _resources = results;
-          _isLoading = false;
-        });
-      }
+      final saved = await localRepo.getBookmarked();
+      if (!mounted) return;
+      setState(() {
+        bookmarkedKeys = saved
+            .map((r) => '${r.title}-${r.subject}-${r.semester}')
+            .toSet();
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading resources: $e')),
-        );
-      }
+      // Ignore initial local read error
     }
   }
 
-  Future<void> _toggleBookmark(Resource resource) async {
-    if (resource.id == null) return;
-    final newValue = !resource.isBookmarked;
-    await _repository.setBookmark(resource.id!, newValue);
-    await _loadResources();
-    if (mounted) {
+  void onSearchChanged(String value) {
+    debounceTimer?.cancel();
+    debounceTimer = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      setState(() {
+        debouncedQuery = value.trim().toLowerCase();
+      });
+    });
+  }
+
+  String bookmarkKey(CampusResource r) =>
+      '${r.title}-${r.subject}-${r.semester}';
+
+  Future<void> toggleBookmark(CampusResource item) async {
+    try {
+      final key = bookmarkKey(item);
+      final isCurrentlySaved = bookmarkedKeys.contains(key);
+      final allLocal = await localRepo.getAll();
+
+      final existingIndex = allLocal.indexWhere(
+        (r) =>
+            r.title == item.title &&
+            r.subject == item.subject &&
+            r.semester == item.semester,
+      );
+
+      if (isCurrentlySaved) {
+        if (existingIndex != -1 && allLocal[existingIndex].id != null) {
+          await localRepo.delete(allLocal[existingIndex].id!);
+        }
+      } else {
+        final combinedContent = [
+          if (item.link != null && item.link!.trim().isNotEmpty)
+            'Link: ${item.link!.trim()}',
+          if (item.content.trim().isNotEmpty) item.content.trim(),
+        ].join('\n\n');
+
+        if (existingIndex != -1 && allLocal[existingIndex].id != null) {
+          await localRepo.setBookmark(allLocal[existingIndex].id!, true);
+        } else {
+          await localRepo.insert(
+            Resource(
+              title: item.title,
+              subject: item.subject,
+              semester: item.semester,
+              category: item.category,
+              description: combinedContent,
+              isBookmarked: true,
+              createdAt: item.createdAt,
+            ),
+          );
+        }
+      }
+
+      await loadLocalBookmarks();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            newValue
-                ? 'Added to Saved Resources'
-                : 'Removed from Saved Resources',
+            isCurrentlySaved
+                ? 'Removed from Saved Resources'
+                : 'Saved to phone for offline access',
           ),
-          duration: const Duration(seconds: 1),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update bookmark: $e'),
+          backgroundColor: Colors.red,
         ),
       );
     }
@@ -81,199 +135,351 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Study Resources'),
+        title: const Text('Campus Library'),
         actions: [
           IconButton(
-            tooltip: 'Saved Resources',
+            tooltip: 'Saved Resources (Offline)',
             icon: const Icon(Icons.bookmarks_outlined),
             onPressed: () async {
               await Navigator.pushNamed(context, '/saved-resources');
-              _loadResources();
+              loadLocalBookmarks();
             },
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          await Navigator.pushNamed(context, '/add-resource');
+        },
+        icon: const Icon(Icons.add),
+        label: const Text('Share'),
       ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
-              controller: _searchController,
+              controller: searchController,
+              onChanged: onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Search by title, subject, or topic...',
+                hintText: 'Search title, subject, or author...',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isNotEmpty
+                suffixIcon: searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear),
                         onPressed: () {
-                          _searchController.clear();
-                          _loadResources();
+                          searchController.clear();
+                          setState(() => debouncedQuery = '');
                         },
                       )
                     : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
-              onChanged: (_) => _loadResources(),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: _categories.map((cat) {
-                        final isSelected = _selectedCategory == cat;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(cat),
-                            selected: isSelected,
-                            onSelected: (_) {
-                              setState(() => _selectedCategory = cat);
-                              _loadResources();
-                            },
+          buildFilterRow(),
+          Expanded(
+            child: StreamBuilder<List<CampusResource>>(
+              stream: firestoreRepo.watchCampusResources(
+                category: selectedCategory,
+                semester: selectedSemester,
+              ),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off,
+                            size: 48,
+                            color: Colors.red,
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                DropdownButton<int?>(
-                  value: _selectedSemester,
-                  hint: const Text('Sem'),
-                  items: [
-                    const DropdownMenuItem<int?>(
-                      value: null,
-                      child: Text('All Sem'),
-                    ),
-                    ..._semesters.map(
-                      (s) => DropdownMenuItem<int?>(
-                        value: s,
-                        child: Text('Sem $s'),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Could not load campus resources.\n${snapshot.error}',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
                       ),
                     ),
+                  );
+                }
+
+                final allResources = snapshot.data ?? [];
+
+                final subjects = <String>{
+                  'All',
+                  ...allResources
+                      .map((r) => r.subject.trim())
+                      .where((s) => s.isNotEmpty),
+                }.toList();
+
+                if (!subjects.contains(selectedSubject)) {
+                  selectedSubject = 'All';
+                }
+
+                final filtered = allResources.where((r) {
+                  final matchesSubject =
+                      selectedSubject == 'All' ||
+                      r.subject.toLowerCase() == selectedSubject.toLowerCase();
+
+                  final matchesQuery =
+                      debouncedQuery.isEmpty ||
+                      r.title.toLowerCase().contains(debouncedQuery) ||
+                      r.subject.toLowerCase().contains(debouncedQuery) ||
+                      r.authorName.toLowerCase().contains(debouncedQuery);
+
+                  return matchesSubject && matchesQuery;
+                }).toList();
+
+                return Column(
+                  children: [
+                    if (subjects.length > 1) buildSubjectChips(subjects),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? buildEmptyState()
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                              itemCount: filtered.length,
+                              itemBuilder: (context, index) {
+                                final item = filtered[index];
+                                final isSaved = bookmarkedKeys.contains(
+                                  bookmarkKey(item),
+                                );
+                                return buildResourceCard(item, isSaved);
+                              },
+                            ),
+                    ),
                   ],
-                  onChanged: (val) {
-                    setState(() => _selectedSemester = val);
-                    _loadResources();
-                  },
-                ),
-              ],
+                );
+              },
             ),
           ),
-          const Divider(height: 8),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _resources.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.menu_book_outlined,
-                              size: 64,
-                              color: Colors.grey.shade400,
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'No study resources found',
-                              style: TextStyle(fontSize: 16),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Tap + to upload notes or past papers',
-                              style: TextStyle(color: Colors.grey.shade600),
-                            ),
-                          ],
+        ],
+      ),
+    );
+  }
+
+  Widget buildFilterRow() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          ChoiceChip(
+            label: const Text('All Types'),
+            selected: selectedCategory == null,
+            onSelected: (val) => setState(() => selectedCategory = null),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Notes'),
+            selected: selectedCategory == 'Notes',
+            onSelected: (val) => setState(
+              () => selectedCategory = selectedCategory == 'Notes'
+                  ? null
+                  : 'Notes',
+            ),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Past Paper'),
+            selected: selectedCategory == 'Past Paper',
+            onSelected: (val) => setState(
+              () => selectedCategory = selectedCategory == 'Past Paper'
+                  ? null
+                  : 'Past Paper',
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(height: 24, width: 1, color: Colors.grey.shade300),
+          const SizedBox(width: 12),
+          ChoiceChip(
+            label: const Text('All Semesters'),
+            selected: selectedSemester == null,
+            onSelected: (val) => setState(() => selectedSemester = null),
+          ),
+          ...List.generate(8, (i) {
+            final sem = i + 1;
+            return Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: ChoiceChip(
+                label: Text('Sem $sem'),
+                selected: selectedSemester == sem,
+                onSelected: (val) => setState(
+                  () => selectedSemester = selectedSemester == sem ? null : sem,
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget buildSubjectChips(List subjects) {
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        itemCount: subjects.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final subj = subjects[index];
+          return FilterChip(
+            label: Text(subj),
+            selected: selectedSubject == subj,
+            onSelected: (val) => setState(() => selectedSubject = subj),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget buildResourceCard(CampusResource item, bool isSaved) {
+    final isPastPaper = item.category == 'Past Paper';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          await Navigator.pushNamed(
+            context,
+            '/resource-details',
+            arguments: item,
+          );
+          loadLocalBookmarks();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: (isPastPaper ? Colors.orange : Colors.teal)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      isPastPaper
+                          ? Icons.description_outlined
+                          : Icons.menu_book_outlined,
+                      color: isPastPaper ? Colors.orange : Colors.teal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadResources,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _resources.length,
-                          itemBuilder: (context, index) {
-                            final item = _resources[index];
-                            final isNotes = item.category == 'Notes';
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                leading: CircleAvatar(
-                                  backgroundColor: isNotes
-                                      ? Colors.blue.shade100
-                                      : Colors.orange.shade100,
-                                  child: Icon(
-                                    isNotes
-                                        ? Icons.description_outlined
-                                        : Icons.quiz_outlined,
-                                    color: isNotes
-                                        ? Colors.blue.shade800
-                                        : Colors.orange.shade800,
-                                  ),
-                                ),
-                                title: Text(
-                                  item.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                subtitle: Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    '${item.subject} • Semester ${item.semester} • ${item.category}',
-                                  ),
-                                ),
-                                trailing: IconButton(
-                                  icon: Icon(
-                                    item.isBookmarked
-                                        ? Icons.bookmark
-                                        : Icons.bookmark_border,
-                                    color: item.isBookmarked
-                                        ? Theme.of(context).colorScheme.primary
-                                        : null,
-                                  ),
-                                  onPressed: () => _toggleBookmark(item),
-                                ),
-                                onTap: () async {
-                                  await Navigator.pushNamed(
-                                    context,
-                                    '/resource-details',
-                                    arguments: item,
-                                  );
-                                  _loadResources();
-                                },
-                              ),
-);
-},
-),
-),
-),
-],
-),
-floatingActionButton: FloatingActionButton.extended(
-onPressed: () async {
-final added = await Navigator.pushNamed(context, '/add-resource');
-if (added == true) {
-_loadResources();
-}
-},
-icon: const Icon(Icons.add),
-label: const Text('Add Resource'),
-),
-);
-}
+                        const SizedBox(height: 4),
+                        Text(
+                          '${item.subject} • Semester ${item.semester}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: isSaved ? 'Remove Bookmark' : 'Save Offline',
+                    icon: Icon(
+                      isSaved ? Icons.bookmark : Icons.bookmark_border,
+                      color: isSaved ? Colors.teal : null,
+                    ),
+                    onPressed: () => toggleBookmark(item),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  badge(
+                    item.category,
+                    isPastPaper ? Colors.orange : Colors.teal,
+                  ),
+                  if (item.link != null && item.link!.trim().isNotEmpty)
+                    badge('Drive Link', Colors.green),
+                  Text(
+                    'By ${item.authorName}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget badge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.folder_open_outlined,
+              size: 56,
+              color: Colors.grey.shade400,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No resources found',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Try clearing filters or share the first note with your campus!',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
