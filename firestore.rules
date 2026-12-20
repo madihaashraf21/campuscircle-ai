@@ -15,6 +15,13 @@ service cloud.firestore {
       return request.auth.token.email.lower().split('@')[1];
     }
 
+    // Only students in semester 5 or above can turn on "I am a senior"
+    function seniorAllowed() {
+      let data = request.resource.data;
+      return data.get('isSenior', false) != true
+          || (data.get('semester', 0) is int && data.get('semester', 0) >= 5);
+    }
+
     // Profiles
     match /users/{userId} {
       allow read: if (signedIn() && request.auth.uid == userId)
@@ -22,28 +29,67 @@ service cloud.firestore {
 
       allow create, update: if signedIn()
                             && request.auth.uid == userId
-                            && request.resource.data.emailDomain == myDomain();
+                            && request.resource.data.emailDomain == myDomain()
+                            && seniorAllowed();
 
       allow delete: if signedIn() && request.auth.uid == userId;
     }
 
     // Mentorship requests
     match /mentorship_requests/{requestId} {
+      // Written with || so Firestore also allows the list queries (where fromUid / toUid == me)
       allow read: if verified()
-                  && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
+                  && (request.auth.uid == resource.data.fromUid
+                      || request.auth.uid == resource.data.toUid);
 
       allow create: if verified()
                     && request.resource.data.fromUid == request.auth.uid
                     && request.resource.data.toUid != request.auth.uid
-                    && request.resource.data.status == 'pending';
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.get('topic', '') is string
+                    && request.resource.data.get('topic', '').size() <= 60
+                    && request.resource.data.get('message', '') is string
+                    && request.resource.data.get('message', '').size() <= 200;
 
+      // Only the mentor answers, once. When accepting, they may add their own email.
       allow update: if verified()
                     && request.auth.uid == resource.data.toUid
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-                    && request.resource.data.status in ['accepted', 'rejected'];
+                    && resource.data.status == 'pending'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'mentorEmail'])
+                    && request.resource.data.status in ['accepted', 'rejected']
+                    && request.resource.data.get('mentorEmail', request.auth.token.email) == request.auth.token.email;
 
       allow delete: if signedIn()
-                    && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
+                    && (request.auth.uid == resource.data.fromUid
+                        || request.auth.uid == resource.data.toUid);
+    }
+
+    // Blocks. The document id is "<blockerUid>_<blockedUid>".
+    // Both people can read it (so each side hides the other),
+    // only the blocker can create or remove it.
+    match /blocks/{blockId} {
+      allow read: if verified()
+                  && (request.auth.uid == resource.data.blockerUid
+                      || request.auth.uid == resource.data.blockedUid);
+
+      allow create: if verified()
+                    && request.resource.data.blockerUid == request.auth.uid
+                    && request.resource.data.blockedUid is string
+                    && request.resource.data.blockedUid != request.auth.uid
+                    && blockId == request.auth.uid + '_' + request.resource.data.blockedUid;
+
+      allow delete: if verified() && resource.data.blockerUid == request.auth.uid;
+    }
+
+    // Reports. Users can only send a report. Nobody can read them from the app;
+    // they are checked in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if verified()
+                    && request.resource.data.reporterUid == request.auth.uid
+                    && request.resource.data.reportedUid is string
+                    && request.resource.data.reportedUid != request.auth.uid
+                    && request.resource.data.reason is string
+                    && request.resource.data.reason.size() <= 100;
     }
 
     // Shared Campus Study Resources (University-Isolated)
@@ -55,10 +101,20 @@ service cloud.firestore {
                     && request.resource.data.authorUid == request.auth.uid
                     && request.resource.data.emailDomain == myDomain()
                     && request.resource.data.title is string
-                    && request.resource.data.title.size() > 0;
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 120
+                    && request.resource.data.get('link', '').size() <= 500;
 
-      allow update, delete: if verified()
-                            && resource.data.authorUid == request.auth.uid;
+      // The author can edit, but cannot move it to another user or university
+      allow update: if verified()
+                    && resource.data.authorUid == request.auth.uid
+                    && request.resource.data.authorUid == resource.data.authorUid
+                    && request.resource.data.emailDomain == resource.data.emailDomain
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 120;
+
+      allow delete: if verified()
+                    && resource.data.authorUid == request.auth.uid;
     }
   }
 }

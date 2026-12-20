@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/utils/friendly_error.dart';
+import '../../../core/widgets/fade_slide_in.dart';
 import '../models/mentor.dart';
 import '../services/mentorship_service.dart';
 
@@ -36,7 +39,15 @@ class _MentorsScreenState extends State<MentorsScreen> {
               stream: _stream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Center(child: Text('Error: ${snapshot.error}'));
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        friendlyError(snapshot.error, action: 'load mentors'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
@@ -50,40 +61,73 @@ class _MentorsScreenState extends State<MentorsScreen> {
                 }).toList();
 
                 if (mentors.isEmpty) {
-                  return const Center(child: Text('No mentors found'));
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.person_search,
+                            size: 56,
+                            color: Theme.of(context).disabledColor,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            q.isEmpty
+                                ? 'No seniors from your university yet'
+                                : 'No mentors match "$q"',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
                 }
                 return ListView.builder(
                   itemCount: mentors.length,
                   itemBuilder: (context, i) {
                     final m = mentors[i];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 6),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                            child: Text(m.name.isEmpty ? '?' : m.name[0])),
-                        title: Text(m.name),
-                        subtitle: Text(
-                            '${m.department} - Semester ${m.semester}\n${m.subjects.join(', ')}'),
-                        isThreeLine: true,
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _MatchBadge(score: m.matchScore),
-                            const Icon(Icons.chevron_right),
-                          ],
+                    return FadeSlideIn(
+                      key: ValueKey(m.uid),
+                      index: i,
+                      child: Card(
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
                         ),
-                        onTap: () async {
-                          await Navigator.pushNamed(
-                            context,
-                            '/mentor-details',
-                            arguments: m,
-                          );
-                          // reload the list when coming back (e.g. after a block)
-                          if (mounted) {
-                            setState(() => _stream = _service.seniors());
-                          }
-                        },
+                        child: ListTile(
+                          // Hero: the avatar flies into the details screen
+                          leading: Hero(
+                            tag: 'mentor-avatar-${m.uid}',
+                            child: CircleAvatar(
+                              child: Text(m.name.isEmpty ? '?' : m.name[0]),
+                            ),
+                          ),
+                          title: Text(m.name),
+                          subtitle: Text(
+                            '${m.department} - Semester ${m.semester}\n${m.subjects.join(', ')}',
+                          ),
+                          isThreeLine: true,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _MatchBadge(score: m.matchScore),
+                              const Icon(Icons.chevron_right),
+                            ],
+                          ),
+                          onTap: () async {
+                            await Navigator.pushNamed(
+                              context,
+                              '/mentor-details',
+                              arguments: m,
+                            );
+                            // reload the list when coming back (e.g. after a block)
+                            if (mounted) {
+                              setState(() => _stream = _service.seniors());
+                            }
+                          },
+                        ),
                       ),
                     );
                   },
@@ -111,12 +155,17 @@ class _MatchBadge extends StatelessWidget {
         color: scheme.primaryContainer,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
-        '$score% Match',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: scheme.onPrimaryContainer,
+      child: TweenAnimationBuilder<int>(
+        tween: IntTween(begin: 0, end: score),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeOut,
+        builder: (context, value, _) => Text(
+          '$value% Match',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: scheme.onPrimaryContainer,
+          ),
         ),
       ),
     );

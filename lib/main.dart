@@ -38,6 +38,9 @@ class CampusCircleApp extends StatelessWidget {
       title: 'CampusCircle AI',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      // Follows the phone's light / dark setting
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
       initialRoute: loggedIn ? '/' : '/login',
       routes: routes,
     );

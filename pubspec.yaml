@@ -1,5 +1,5 @@
 name: campuscircle_ai
-description: "A new Flutter project."
+description: "CampusCircle AI - AI quizzes, note summaries, study resources and senior mentors for university students."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

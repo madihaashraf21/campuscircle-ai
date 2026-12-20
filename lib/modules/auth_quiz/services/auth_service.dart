@@ -83,12 +83,27 @@ class AuthService {
     );
     await user.reauthenticateWithCredential(credential);
 
-    // Mentorship requests the user sent or received
+    // Mentorship requests the user sent or received, and the users they blocked
     final requests = _db.collection('mentorship_requests');
     final sent = await requests.where('fromUid', isEqualTo: user.uid).get();
     final received = await requests.where('toUid', isEqualTo: user.uid).get();
-    for (final doc in [...sent.docs, ...received.docs]) {
-      await doc.reference.delete();
+    final blocks = await _db
+        .collection('blocks')
+        .where('blockerUid', isEqualTo: user.uid)
+        .get();
+
+    // One batch, so the data is deleted all together (a batch holds up to 500)
+    final docs = [
+      ...sent.docs,
+      ...received.docs,
+      ...blocks.docs,
+    ];
+    for (var i = 0; i < docs.length; i += 450) {
+      final batch = _db.batch();
+      for (final doc in docs.skip(i).take(450)) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
     }
 
     await _db.collection('users').doc(user.uid).delete();

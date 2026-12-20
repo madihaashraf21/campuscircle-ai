@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
@@ -13,6 +15,30 @@ class VerifyEmailScreen extends StatefulWidget {
 class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   final _service = AuthService();
   bool _loading = false;
+  Timer? _autoCheck;
+
+  // Checks every 5 seconds, so the app opens by itself after the link is clicked
+  @override
+  void initState() {
+    super.initState();
+    if (!AuthService.isUniversityEmail(
+        FirebaseAuth.instance.currentUser?.email ?? '')) {
+      return;
+    }
+    _autoCheck = Timer.periodic(const Duration(seconds: 5), (_) async {
+      try {
+        if (await _service.checkVerified()) _autoCheck?.cancel();
+      } catch (_) {
+        // No internet for a moment; the next check will try again
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoCheck?.cancel();
+    super.dispose();
+  }
 
   void _showMessage(String text) {
     if (!mounted) return;
@@ -66,7 +92,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             if (isUniversity) ...[
               Text(
                 'We sent a verification link to $email.\n\n'
-                'Open the link in your email, then tap the button below.',
+                'Open the link in your email. This screen will continue '
+                'by itself, or you can tap the button below.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),

@@ -6,8 +6,10 @@ class MentorshipRequest {
   final String toUid;
   final String fromName;
   final String subject;
+  final String topic;
   final String message;
   final String status;
+  final String mentorEmail;
   final DateTime? createdAt;
 
   const MentorshipRequest({
@@ -16,13 +18,16 @@ class MentorshipRequest {
     required this.toUid,
     required this.fromName,
     required this.subject,
+    this.topic = '',
     required this.message,
     required this.status,
+    this.mentorEmail = '',
     this.createdAt,
   });
 
   factory MentorshipRequest.fromDoc(
-      QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
     final d = doc.data();
     return MentorshipRequest(
       id: doc.id,
@@ -30,8 +35,12 @@ class MentorshipRequest {
       toUid: d['toUid'] ?? '',
       fromName: d['fromName'] ?? 'Student',
       subject: d['subject'] ?? '',
+      // older requests were saved without a topic
+      topic: d['topic'] ?? '',
       message: d['message'] ?? '',
       status: d['status'] ?? 'pending',
+      // only set after the mentor accepts
+      mentorEmail: d['mentorEmail'] ?? '',
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
     );
   }
