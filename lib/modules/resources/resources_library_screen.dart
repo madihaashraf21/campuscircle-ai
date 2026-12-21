@@ -33,7 +33,6 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
   @override
   void initState() {
     super.initState();
-    // Initialize stream once so filtering/bookmarking never reloads or resets scroll
     campusStream = firestoreRepo.watchCampusResources();
     loadLocalBookmarks();
   }
@@ -45,14 +44,25 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
     super.dispose();
   }
 
+  String localKey(Resource r) =>
+      '${r.title}-${r.subject}-${r.semester}-${r.createdAt.toIso8601String()}';
+
+  String campusKey(CampusResource r) =>
+      '${r.title}-${r.subject}-${r.semester}-${r.createdAt.toIso8601String()}';
+
+  bool isSameResource(Resource local, CampusResource campus) {
+    return local.createdAt.toIso8601String() ==
+            campus.createdAt.toIso8601String() &&
+        local.subject == campus.subject &&
+        local.semester == campus.semester;
+  }
+
   Future<void> loadLocalBookmarks() async {
     try {
       final saved = await localRepo.getBookmarked();
       if (!mounted) return;
       setState(() {
-        bookmarkedKeys = saved
-            .map((r) => '${r.title}-${r.subject}-${r.semester}')
-            .toSet();
+        bookmarkedKeys = saved.map(localKey).toSet();
       });
     } catch (e) {
       // Ignore initial local read error
@@ -69,24 +79,15 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
     });
   }
 
-  String bookmarkKey(CampusResource r) =>
-      '${r.title}-${r.subject}-${r.semester}';
-
   Future<void> toggleBookmark(CampusResource item) async {
     try {
-      final key = bookmarkKey(item);
+      final key = campusKey(item);
       final isCurrentlySaved = bookmarkedKeys.contains(key);
       final allLocal = await localRepo.getAll();
 
-      final existingIndex = allLocal.indexWhere(
-        (r) =>
-            r.title == item.title &&
-            r.subject == item.subject &&
-            r.semester == item.semester,
-      );
+      final existingIndex = allLocal.indexWhere((r) => isSameResource(r, item));
 
       if (isCurrentlySaved) {
-        // Only unmark bookmark so existing local resources are never deleted
         if (existingIndex != -1 && allLocal[existingIndex].id != null) {
           await localRepo.setBookmark(allLocal[existingIndex].id!, false);
         }
@@ -98,7 +99,17 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
         ].join('\n\n');
 
         if (existingIndex != -1 && allLocal[existingIndex].id != null) {
-          await localRepo.setBookmark(allLocal[existingIndex].id!, true);
+          await localRepo.update(
+            allLocal[existingIndex].copyWith(
+              title: item.title,
+              subject: item.subject,
+              semester: item.semester,
+              category: item.category,
+              description: combinedContent,
+              isBookmarked: true,
+              createdAt: item.createdAt,
+            ),
+          );
         } else {
           await localRepo.insert(
             Resource(
@@ -271,7 +282,7 @@ class _ResourcesLibraryScreenState extends State<ResourcesLibraryScreen> {
                               itemBuilder: (context, index) {
                                 final item = filtered[index];
                                 final isSaved = bookmarkedKeys.contains(
-                                  bookmarkKey(item),
+                                  campusKey(item),
                                 );
                                 return buildResourceCard(item, isSaved);
                               },

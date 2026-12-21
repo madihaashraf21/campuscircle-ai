@@ -43,15 +43,17 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
     }
   }
 
+  bool isSameResource(Resource local, CampusResource campus) {
+    return local.createdAt.toIso8601String() ==
+            campus.createdAt.toIso8601String() &&
+        local.subject == campus.subject &&
+        local.semester == campus.semester;
+  }
+
   Future<void> checkIfBookmarked(CampusResource item) async {
     try {
       final saved = await localRepo.getBookmarked();
-      final exists = saved.any(
-        (r) =>
-            r.title == item.title &&
-            r.subject == item.subject &&
-            r.semester == item.semester,
-      );
+      final exists = saved.any((r) => isSameResource(r, item));
       if (mounted) setState(() => isBookmarked = exists);
     } catch (e) {
       // Ignore initial check error
@@ -64,12 +66,7 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
       if (campusResource != null) {
         final item = campusResource!;
         final allLocal = await localRepo.getAll();
-        final idx = allLocal.indexWhere(
-          (r) =>
-              r.title == item.title &&
-              r.subject == item.subject &&
-              r.semester == item.semester,
-        );
+        final idx = allLocal.indexWhere((r) => isSameResource(r, item));
 
         if (isBookmarked) {
           if (idx != -1 && allLocal[idx].id != null) {
@@ -84,7 +81,17 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
           ].join('\n\n');
 
           if (idx != -1 && allLocal[idx].id != null) {
-            await localRepo.setBookmark(allLocal[idx].id!, true);
+            await localRepo.update(
+              allLocal[idx].copyWith(
+                title: item.title,
+                subject: item.subject,
+                semester: item.semester,
+                category: item.category,
+                description: combinedContent,
+                isBookmarked: true,
+                createdAt: item.createdAt,
+              ),
+            );
           } else {
             await localRepo.insert(
               Resource(
