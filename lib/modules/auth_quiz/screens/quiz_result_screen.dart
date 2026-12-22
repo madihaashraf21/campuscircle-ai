@@ -43,7 +43,11 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           correctAnswers: correct,
           percentage: QuizScorer.score(a.questions, a.selected).percentage,
           createdAt: DateTime.now(),
-          details: QuizAttempt.encodeDetails(a.questions, a.selected),
+          details: QuizAttempt.encodeDetails(
+            a.questions,
+            a.selected,
+            notes: a.notes,
+          ),
         ),
       );
     } catch (_) {

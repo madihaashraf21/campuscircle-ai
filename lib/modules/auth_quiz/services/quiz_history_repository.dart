@@ -15,6 +15,11 @@ class QuizHistoryRepository {
     return rows.map(QuizAttempt.fromMap).toList();
   }
 
+  Future<void> delete(int id) async {
+    final db = await AppDatabase.instance.database;
+    await db.delete(_table, where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<void> clear() async {
     final db = await AppDatabase.instance.database;
     await db.delete(_table);
