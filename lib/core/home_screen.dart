@@ -185,6 +185,22 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  // Notes from the newest quiz on this topic, so they do not need typing again
+  Future<String> _latestNotesFor(String topic) async {
+    try {
+      final attempts = await QuizHistoryRepository().getAll();
+      for (final a in attempts) {
+        if (a.title.trim().toLowerCase() == topic.trim().toLowerCase() &&
+            a.notes.isNotEmpty) {
+          return a.notes;
+        }
+      }
+    } catch (_) {
+      // No saved history, so the notes stay empty
+    }
+    return '';
+  }
+
   Future<void> _confirmLogout() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -319,10 +335,12 @@ class _HomeScreenState extends State<HomeScreen>
                       WeakTopicCard(
                         weakestTopic: _weakestTopic,
                         onPracticeTopic: (topic) async {
+                          final notes = await _latestNotesFor(topic);
+                          if (!context.mounted) return;
                           await Navigator.pushNamed(
                             context,
                             '/quiz-input',
-                            arguments: {'focusTopic': topic},
+                            arguments: {'focusTopic': topic, 'notes': notes},
                           );
                           _loadWeakestTopic();
                         },

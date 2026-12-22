@@ -15,6 +15,28 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
   final _repo = QuizHistoryRepository();
   late Future<List<QuizAttempt>> _future;
   String? _topic; // null means all topics
+  // Swiped away, hidden at once while the delete runs
+  final Set<int> _hidden = {};
+
+  Future<void> _delete(QuizAttempt attempt) async {
+    setState(() => _hidden.add(attempt.id!));
+    await _repo.delete(attempt.id!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Quiz deleted'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await _repo.insert(attempt); // same id, so it goes back in place
+            _hidden.remove(attempt.id);
+            _reload();
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -93,7 +115,9 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
           if (snapshot.hasError) {
             return const Center(child: Text('Could not load your history.'));
           }
-          final all = snapshot.data ?? [];
+          final all = (snapshot.data ?? [])
+              .where((a) => !_hidden.contains(a.id))
+              .toList();
           // Topic names, written the same way only once
           final topics = <String>{
             for (final a in all)
@@ -192,32 +216,57 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
               const SizedBox(height: 8),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Text('Tap an attempt to review its questions.'),
+                child: Text('Tap an attempt to review it. Swipe it to delete.'),
               ),
               for (final (i, a) in items.indexed)
                 FadeSlideIn(
+                  key: ValueKey(a.id),
                   index: i,
-                  child: Card(
-                    child: ListTile(
-                      onTap: () => _open(a),
-                      title: Text(a.title),
-                      subtitle: Text(_date(a.createdAt)),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '${a.correctAnswers}/${a.totalQuestions}',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            '${a.percentage.toStringAsFixed(0)}%',
-                            style: TextStyle(
-                              color: _scoreColor(a.percentage),
-                              fontWeight: FontWeight.w600,
+                  child: Dismissible(
+                    key: ValueKey('attempt-${a.id}'),
+                    onDismissed: (_) => _delete(a),
+                    background: Container(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    secondaryBackground: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    child: Card(
+                      child: ListTile(
+                        onTap: () => _open(a),
+                        title: Text(a.title),
+                        subtitle: Text(_date(a.createdAt)),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${a.correctAnswers}/${a.totalQuestions}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                        ],
+                            Text(
+                              '${a.percentage.toStringAsFixed(0)}%',
+                              style: TextStyle(
+                                color: _scoreColor(a.percentage),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

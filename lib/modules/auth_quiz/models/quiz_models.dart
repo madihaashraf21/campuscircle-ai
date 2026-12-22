@@ -82,12 +82,25 @@ class QuizAttempt {
 
   static String encodeDetails(
     List<QuizQuestion> questions,
-    List<int?> selected,
-  ) {
+    List<int?> selected, {
+    String notes = '',
+  }) {
     return jsonEncode({
       'questions': questions.map((q) => q.toJson()).toList(),
       'selected': selected,
+      'notes': notes,
     });
+  }
+
+  // The study notes this quiz was made from ('' for older attempts)
+  String get notes {
+    final raw = details;
+    if (raw == null || raw.isEmpty) return '';
+    try {
+      return ((jsonDecode(raw) as Map)['notes'] ?? '').toString();
+    } catch (_) {
+      return '';
+    }
   }
 
   QuizResultArgs? toReviewArgs() {
