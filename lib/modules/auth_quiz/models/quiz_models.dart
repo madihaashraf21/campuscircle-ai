@@ -119,6 +119,7 @@ class QuizAttempt {
         questions: questions,
         selected: selected,
         saveToHistory: false,
+        notes: notes,
       );
     } catch (_) {
       return null;
