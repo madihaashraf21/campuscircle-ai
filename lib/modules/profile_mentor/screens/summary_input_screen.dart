@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/gemini_service.dart';
 
 class SummaryInputScreen extends StatefulWidget {
   const SummaryInputScreen({super.key});
@@ -10,6 +11,8 @@ class SummaryInputScreen extends StatefulWidget {
 class _SummaryInputScreenState extends State<SummaryInputScreen> {
   final _titleController = TextEditingController();
   final _notesController = TextEditingController();
+  final _gemini = GeminiService();
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -18,24 +21,40 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
     super.dispose();
   }
 
-    void _generate() {
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  // The summary is made here, so the user stays on this screen while it loads
+  Future<void> _generate() async {
     final notes = _notesController.text.trim();
     if (notes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please paste some notes first')),
-      );
+      _showMessage('Please paste some notes first');
       return;
     }
     final title = _titleController.text.trim();
-    Navigator.pushNamed(
-      context,
-      '/summary',
-      arguments: {
-        'title': title.isEmpty ? 'Untitled notes' : title,
-        'notes': notes,
-      },
-    );
+    FocusScope.of(context).unfocus();
+    setState(() => _loading = true);
+    try {
+      final result = await _gemini.summarize(notes);
+      if (!mounted) return;
+      Navigator.pushNamed(
+        context,
+        '/summary',
+        arguments: {
+          'title': title.isEmpty ? 'Untitled notes' : title,
+          'notes': notes,
+          'result': result,
+        },
+      );
+    } catch (e) {
+      _showMessage(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -45,46 +64,77 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
           IconButton(
             tooltip: 'Saved summaries',
             icon: const Icon(Icons.save_alt),
-            onPressed: () => Navigator.pushNamed(context, '/saved-summaries'),
+            onPressed: _loading
+                ? null
+                : () => Navigator.pushNamed(context, '/saved-summaries'),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-                'Paste your study notes and Gemini will summarize them.'),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: 'Title (for example: Flutter Widgets)',
-                border: OutlineInputBorder(),
+      body: Stack(
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Paste your study notes and Gemini will summarize them.',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _titleController,
+                  enabled: !_loading,
+                  decoration: const InputDecoration(
+                    labelText: 'Title (for example: Flutter Widgets)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _notesController,
+                  enabled: !_loading,
+                  maxLines: 10,
+                  decoration: const InputDecoration(
+                    labelText: 'Paste your notes here',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.icon(
+                    onPressed: _loading ? null : _generate,
+                    icon: const Icon(Icons.notes),
+                    label: const Text('Generate summary'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Light cover with a small loading box, the form stays visible behind
+          if (_loading)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.25),
+                alignment: Alignment.center,
+                child: const Card(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 28, vertical: 22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 16),
+                        Text('Generating summary...'),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _notesController,
-              maxLines: 10,
-              decoration: const InputDecoration(
-                labelText: 'Paste your notes here',
-                alignLabelWithHint: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              height: 48,
-              child: FilledButton.icon(
-                onPressed: _generate,
-                icon: const Icon(Icons.notes),
-                label: const Text('Generate summary'),
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

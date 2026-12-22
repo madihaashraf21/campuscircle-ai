@@ -20,11 +20,14 @@ class _SummaryScreenState extends State<SummaryScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_future != null) return;
-    final args = ModalRoute.of(context)?.settings.arguments
-        as Map<String, String>?;
-    _title = args?['title'] ?? 'Summary';
-    _notes = args?['notes'] ?? '';
-    _future = _gemini.summarize(_notes);
+    final args = ModalRoute.of(context)?.settings.arguments as Map?;
+    _title = (args?['title'] as String?) ?? 'Summary';
+    _notes = (args?['notes'] as String?) ?? '';
+    // The input screen already made the summary, so show it straight away
+    final ready = args?['result'];
+    _future = ready is SummaryResult
+        ? Future.value(ready)
+        : _gemini.summarize(_notes);
   }
 
   void _retry() {
@@ -64,13 +67,14 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                        snapshot.error
-                            .toString()
-                            .replaceFirst('Exception: ', ''),
-                        textAlign: TextAlign.center),
+                      snapshot.error.toString().replaceFirst('Exception: ', ''),
+                      textAlign: TextAlign.center,
+                    ),
                     const SizedBox(height: 16),
                     FilledButton(
-                        onPressed: _retry, child: const Text('Try again')),
+                      onPressed: _retry,
+                      child: const Text('Try again'),
+                    ),
                   ],
                 ),
               ),
@@ -92,8 +96,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('Key Points',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Key Points',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 const SizedBox(height: 8),
                 ...result.keyPoints.map(
                   (p) => ListTile(
