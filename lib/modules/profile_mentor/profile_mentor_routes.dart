@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'screens/blocked_users_screen.dart';
 import 'screens/mentor_details_screen.dart';
 import 'screens/mentors_screen.dart';
 import 'screens/profile_screen.dart';
@@ -15,4 +16,5 @@ final Map<String, WidgetBuilder> profileMentorRoutes = {
   '/mentors': (context) => const MentorsScreen(),
   '/mentor-details': (context) => const MentorDetailsScreen(),
   '/requests': (context) => const RequestsScreen(),
+  '/blocked-users': (context) => const BlockedUsersScreen(),
 };

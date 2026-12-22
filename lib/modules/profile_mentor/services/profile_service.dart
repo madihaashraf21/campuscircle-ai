@@ -26,10 +26,12 @@ class ProfileService {
     required List<String> skills,
     required bool isSenior,
     required bool hideFromMentors,
-  }) {
+  }) async {
     // Only Semester 5+ students can be seniors (also checked here)
     final senior = isSenior && semester >= 5;
-    return _doc.set({
+    // Also change the login name, so Home and new resources show the new name
+    await FirebaseAuth.instance.currentUser?.updateDisplayName(name);
+    await _doc.set({
       'name': name,
       'university': university,
       'department': department,

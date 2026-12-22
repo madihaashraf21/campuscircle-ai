@@ -61,6 +61,12 @@ const _mentorshipItems = [
     'Sent and received requests',
     '/requests',
   ),
+  _HubItem(
+    Icons.block,
+    'Blocked Users',
+    'See and unblock people you blocked',
+    '/blocked-users',
+  ),
 ];
 
 const _resourceItems = [

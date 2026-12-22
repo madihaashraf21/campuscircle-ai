@@ -79,7 +79,7 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
               height: 48,
               child: FilledButton.icon(
                 onPressed: _generate,
-                icon: const Icon(Icons.auto_awesome),
+                icon: const Icon(Icons.notes),
                 label: const Text('Generate summary'),
               ),
             ),

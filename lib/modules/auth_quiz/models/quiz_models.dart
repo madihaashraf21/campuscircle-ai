@@ -12,8 +12,7 @@ class QuizQuestion {
   });
 
   factory QuizQuestion.fromJson(Map<String, dynamic> json) {
-    final options =
-        (json['options'] as List).map((e) => e.toString()).toList();
+    final options = (json['options'] as List).map((e) => e.toString()).toList();
     final correct = json['correctIndex'];
     if (options.length < 2 ||
         correct is! int ||
@@ -29,16 +28,22 @@ class QuizQuestion {
   }
 
   Map<String, dynamic> toJson() => {
-        'question': question,
-        'options': options,
-        'correctIndex': correctIndex,
-      };
+    'question': question,
+    'options': options,
+    'correctIndex': correctIndex,
+  };
 }
 
 class QuizSession {
   final String title;
   final List<QuizQuestion> questions;
-  const QuizSession({required this.title, required this.questions});
+  // The notes the quiz was made from, so a new quiz can use them again
+  final String notes;
+  const QuizSession({
+    required this.title,
+    required this.questions,
+    this.notes = '',
+  });
 }
 
 class QuizResultArgs {
@@ -46,11 +51,13 @@ class QuizResultArgs {
   final List<QuizQuestion> questions;
   final List<int?> selected;
   final bool saveToHistory;
+  final String notes;
   const QuizResultArgs({
     required this.title,
     required this.questions,
     required this.selected,
     this.saveToHistory = true,
+    this.notes = '',
   });
 }
 
@@ -74,7 +81,9 @@ class QuizAttempt {
   });
 
   static String encodeDetails(
-      List<QuizQuestion> questions, List<int?> selected) {
+    List<QuizQuestion> questions,
+    List<int?> selected,
+  ) {
     return jsonEncode({
       'questions': questions.map((q) => q.toJson()).toList(),
       'selected': selected,
@@ -89,8 +98,9 @@ class QuizAttempt {
       final questions = (json['questions'] as List)
           .map((q) => QuizQuestion.fromJson(q as Map<String, dynamic>))
           .toList();
-      final selected =
-          (json['selected'] as List).map((e) => e as int?).toList();
+      final selected = (json['selected'] as List)
+          .map((e) => e as int?)
+          .toList();
       return QuizResultArgs(
         title: title,
         questions: questions,
@@ -103,22 +113,22 @@ class QuizAttempt {
   }
 
   Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'title': title,
-        'total_questions': totalQuestions,
-        'correct_answers': correctAnswers,
-        'percentage': percentage,
-        'created_at': createdAt.toIso8601String(),
-        'details': details,
-      };
+    if (id != null) 'id': id,
+    'title': title,
+    'total_questions': totalQuestions,
+    'correct_answers': correctAnswers,
+    'percentage': percentage,
+    'created_at': createdAt.toIso8601String(),
+    'details': details,
+  };
 
   factory QuizAttempt.fromMap(Map<String, Object?> map) => QuizAttempt(
-        id: map['id'] as int?,
-        title: map['title'] as String,
-        totalQuestions: map['total_questions'] as int,
-        correctAnswers: map['correct_answers'] as int,
-        percentage: (map['percentage'] as num).toDouble(),
-        createdAt: DateTime.parse(map['created_at'] as String),
-        details: map['details'] as String?,
-      );
+    id: map['id'] as int?,
+    title: map['title'] as String,
+    totalQuestions: map['total_questions'] as int,
+    correctAnswers: map['correct_answers'] as int,
+    percentage: (map['percentage'] as num).toDouble(),
+    createdAt: DateTime.parse(map['created_at'] as String),
+    details: map['details'] as String?,
+  );
 }

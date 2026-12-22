@@ -210,6 +210,31 @@ class MentorshipService {
     });
   }
 
+  // Only the users I blocked (the rules let only the blocker unblock)
+  Future<List<({String uid, String name})>> usersIBlocked() async {
+    final snap = await _db
+        .collection('blocks')
+        .where('blockerUid', isEqualTo: uid)
+        .get();
+    final list = <({String uid, String name})>[];
+    for (final doc in snap.docs) {
+      final otherUid = (doc.data()['blockedUid'] ?? '').toString();
+      if (otherUid.isEmpty) continue;
+      var name = 'Student';
+      try {
+        name = await nameOf(otherUid);
+      } catch (_) {
+        // The account may be deleted, keep the default name
+      }
+      list.add((uid: otherUid, name: name));
+    }
+    return list;
+  }
+
+  Future<void> unblockUser(String otherUid) {
+    return _db.collection('blocks').doc('${uid}_$otherUid').delete();
+  }
+
   Future<void> reportUser(String otherUid, String reason) {
     return _db.collection('reports').add({
       'reporterUid': uid,

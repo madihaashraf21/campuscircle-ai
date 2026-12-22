@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../models/quiz_models.dart';
 import '../services/quiz_history_repository.dart';
 import '../services/quiz_scorer.dart';
+
 class QuizResultScreen extends StatefulWidget {
   const QuizResultScreen({super.key});
 
@@ -13,7 +15,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   QuizResultArgs? _args;
   bool _saveStarted = false;
 
-   int get _correct =>
+  int get _correct =>
       QuizScorer.score(_args!.questions, _args!.selected).correct;
 
   @override
@@ -34,14 +36,16 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     final total = a.questions.length;
     final correct = _correct;
     try {
-      await QuizHistoryRepository().insert(QuizAttempt(
-        title: a.title.isEmpty ? 'Quiz' : a.title,
-        totalQuestions: total,
-        correctAnswers: correct,
-        percentage:
-            QuizScorer.score(a.questions, a.selected).percentage,        createdAt: DateTime.now(),
-        details: QuizAttempt.encodeDetails(a.questions, a.selected),
-      ));
+      await QuizHistoryRepository().insert(
+        QuizAttempt(
+          title: a.title.isEmpty ? 'Quiz' : a.title,
+          totalQuestions: total,
+          correctAnswers: correct,
+          percentage: QuizScorer.score(a.questions, a.selected).percentage,
+          createdAt: DateTime.now(),
+          details: QuizAttempt.encodeDetails(a.questions, a.selected),
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -59,8 +63,10 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         body: const Center(
           child: Padding(
             padding: EdgeInsets.all(24),
-            child: Text('Finish a quiz to see your result here.',
-                textAlign: TextAlign.center),
+            child: Text(
+              'Finish a quiz to see your result here.',
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       );
@@ -72,14 +78,16 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     final message = percent >= 80
         ? 'Excellent work!'
         : percent >= 50
-            ? 'Good effort. Review the missed questions below.'
-            : 'Keep practicing. Review the answers below.';
+        ? 'Good effort. Review the missed questions below.'
+        : 'Keep practicing. Review the answers below.';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(a.saveToHistory
-            ? 'Quiz Result'
-            : (a.title.isEmpty ? 'Quiz Review' : a.title)),
+        title: Text(
+          a.saveToHistory
+              ? 'Quiz Result'
+              : (a.title.isEmpty ? 'Quiz Review' : a.title),
+        ),
         automaticallyImplyLeading: !a.saveToHistory,
       ),
       body: ListView(
@@ -90,11 +98,17 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  Text('$correct / $total',
-                      style: const TextStyle(
-                          fontSize: 36, fontWeight: FontWeight.bold)),
-                  Text('${percent.toStringAsFixed(0)}%',
-                      style: const TextStyle(fontSize: 22)),
+                  Text(
+                    '$correct / $total',
+                    style: const TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    '${percent.toStringAsFixed(0)}%',
+                    style: const TextStyle(fontSize: 22),
+                  ),
                   const SizedBox(height: 8),
                   Text(message, textAlign: TextAlign.center),
                   const SizedBox(height: 4),
@@ -109,9 +123,26 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
             const SizedBox(height: 8),
             FilledButton(
               onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                  context, '/quiz-input', (r) => r.settings.name == '/'),
+                context,
+                '/quiz-input',
+                (r) => r.settings.name == '/',
+              ),
               child: const Text('New quiz'),
             ),
+            if (a.notes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              // Opens the quiz form with the same topic and notes filled in
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  '/quiz-input',
+                  (r) => r.settings.name == '/',
+                  arguments: {'focusTopic': a.title, 'notes': a.notes},
+                ),
+                icon: const Icon(Icons.refresh),
+                label: const Text('New questions from same notes'),
+              ),
+            ],
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () => Navigator.pushNamed(context, '/quiz-history'),
@@ -132,24 +163,28 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     final good = dark ? Colors.green.shade300 : Colors.green.shade900;
     final bad = dark ? Colors.red.shade300 : Colors.red.shade900;
     return Card(
-      color: (isCorrect ? Colors.green : Colors.red)
-          .withValues(alpha: dark ? 0.18 : 0.08),
+      color: (isCorrect ? Colors.green : Colors.red).withValues(
+        alpha: dark ? 0.18 : 0.08,
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${i + 1}. ${q.question}',
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              '${i + 1}. ${q.question}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 6),
             Text(
               'Your answer: ${chosen == null ? 'Not answered' : q.options[chosen]}',
-              style: TextStyle(
-                  color: isCorrect ? good : bad),
+              style: TextStyle(color: isCorrect ? good : bad),
             ),
             if (!isCorrect)
-              Text('Correct answer: ${q.options[q.correctIndex]}',
-                  style: TextStyle(color: good)),
+              Text(
+                'Correct answer: ${q.options[q.correctIndex]}',
+                style: TextStyle(color: good),
+              ),
           ],
         ),
       ),

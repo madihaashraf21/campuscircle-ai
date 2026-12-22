@@ -128,6 +128,8 @@ class AppTheme {
         filled: true,
         fillColor: AppColors.surface,
         labelStyle: const TextStyle(color: AppColors.subText),
+        // Light grey, so an example hint does not look like typed text
+        hintStyle: TextStyle(color: AppColors.subText.withValues(alpha: 0.55)),
         border: inputBorder(AppColors.light),
         enabledBorder: inputBorder(AppColors.light),
         focusedBorder: inputBorder(AppColors.accent, 1.8),

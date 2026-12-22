@@ -15,7 +15,7 @@ Shared files (`lib/main.dart`, `lib/core/`) are edited by Madiha only.
 ## 2. Packages
 
 Add these in `pubspec.yaml` (Madiha adds them once, in `main`):
-`firebase_core`, `firebase_auth`, `cloud_firestore`, `sqflite`, `path`, `http`
+`firebase_core`, `firebase_auth`, `cloud_firestore`, `sqflite`, `path`, `http`, `url_launcher` (opens resource links)
 
 Note: `sqflite` does not run on Chrome. Test SQLite features on the Android phone or emulator.
 
@@ -26,7 +26,7 @@ Already defined in each module's `*_routes.dart` file. Do not rename them.
 | Route | Module |
 |---|---|
 | `/login`, `/register`, `/quiz-input`, `/quiz`, `/quiz-result`, `/quiz-history` | Madiha |
-| `/summary-input`, `/summary`, `/saved-summaries`, `/profile`, `/mentors`, `/mentor-details`, `/requests` | Bakhtawar |
+| `/summary-input`, `/summary`, `/saved-summaries`, `/profile`, `/mentors`, `/mentor-details`, `/requests`, `/blocked-users` | Bakhtawar |
 | `/resources`, `/add-resource`, `/resource-details`, `/saved-resources` | Ammara |
 
 Need a new route? Ask Madiha, or add it only inside your own `*_routes.dart` file.
@@ -82,7 +82,7 @@ Table owners: Madiha owns `quiz_attempts` and the database setup, Bakhtawar owns
 
 ## 5. Resource model and repository interface
 
-Ammara codes her screens against this interface. Madiha provides the real SQLite version. Until then, Ammara uses a temporary in-memory list that implements the same interface, so her screens do not change later.
+This SQLite table holds only the resources a student saves on their phone. The shared campus library is in Firestore (see section 6) and uses `lib/core/repositories/firestore_resource_repository.dart`.
 
 ```dart
 // lib/core/models/resource.dart
@@ -127,7 +127,7 @@ abstract class ResourceRepository {
 }
 ```
 
-## 6. Firestore collections (Bakhtawar)
+## 6. Firestore collections (Bakhtawar, and `resources` by Ammara)
 
 Collection `users` (document ID = Firebase Auth uid):
 
@@ -152,6 +152,23 @@ Collection `mentorship_requests` (document ID = auto-generated):
 | message | string |
 | status | string: `pending`, `accepted` or `rejected` |
 | createdAt | timestamp |
+
+Collection `resources` (document ID = auto-generated):
+
+| Field | Type |
+|---|---|
+| title | string, 1 to 120 characters |
+| subject | string |
+| semester | number |
+| category | string: `Notes` or `Past Paper` |
+| content | string (notes or description) |
+| link | string, optional, up to 500 characters |
+| authorUid | string |
+| authorName | string |
+| emailDomain | string (only students of the same university can read it) |
+| createdAt | timestamp |
+
+Only the author can edit or delete a resource. Access is controlled in `firestore.rules`, and the library needs the index in `firestore.indexes.json`.
 
 Madiha's registration screen creates the first `users` document (uid, name, university, semester). Bakhtawar's profile screen then edits it.
 

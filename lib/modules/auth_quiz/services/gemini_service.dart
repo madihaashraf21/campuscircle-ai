@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
 import '../models/quiz_models.dart';
 
 class GeminiException implements Exception {
@@ -27,14 +29,16 @@ class GeminiService {
   Future<List<QuizQuestion>> generateQuiz(String notes, {int count = 5}) async {
     if (_apiKey.isEmpty) {
       throw const GeminiException(
-          'Gemini API key is missing. Run the app with --dart-define-from-file=env.json');
+        'Gemini API key is missing. Run the app with --dart-define-from-file=env.json',
+      );
     }
 
     final trimmed = notes.length > _maxNotesLength
         ? notes.substring(0, _maxNotesLength)
         : notes;
 
-    final prompt = '''
+    final prompt =
+        '''
 You are a quiz generator for university students.
 Create exactly $count multiple-choice questions from the study notes below.
 Every question must have exactly 4 options and exactly one correct option.
@@ -62,7 +66,7 @@ $trimmed
 
       if (response.statusCode == 200) {
         try {
-          return _parse(response.body);
+          return _parse(response.body).take(count).toList();
         } on GeminiException catch (e) {
           lastError = e.message;
           continue;
@@ -80,7 +84,8 @@ $trimmed
           code == 403 ||
           (code == 400 && body.contains('API key'))) {
         throw const GeminiException(
-            'Gemini rejected the API key. Check env.json and restart the app.');
+          'Gemini rejected the API key. Check env.json and restart the app.',
+        );
       }
       if (code == 429) {
         lastError =
@@ -98,7 +103,8 @@ $trimmed
 
   Future<http.Response> _post(String model, String prompt) {
     final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent');
+      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
+    );
     return http
         .post(
           uri,
@@ -110,9 +116,9 @@ $trimmed
             'contents': [
               {
                 'parts': [
-                  {'text': prompt}
-                ]
-              }
+                  {'text': prompt},
+                ],
+              },
             ],
             'generationConfig': {
               'responseMimeType': 'application/json',
@@ -128,7 +134,8 @@ $trimmed
     final candidates = decoded['candidates'] as List?;
     if (candidates == null || candidates.isEmpty) {
       throw const GeminiException(
-          'Gemini returned no answer. Try different notes.');
+        'Gemini returned no answer. Try different notes.',
+      );
     }
     final parts = (candidates[0]['content']?['parts'] as List?) ?? [];
     var text = parts.map((p) => (p['text'] ?? '').toString()).join();
@@ -140,7 +147,8 @@ $trimmed
         .toList();
     if (questions.isEmpty) {
       throw const GeminiException(
-          'No questions were generated. Try longer notes.');
+        'No questions were generated. Try longer notes.',
+      );
     }
     return questions;
   }
