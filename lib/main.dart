@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+
 import 'core/app_routes.dart';
 import 'core/app_theme.dart';
 import 'core/auth_guard.dart';
@@ -29,18 +30,18 @@ class CampusCircleApp extends StatelessWidget {
     };
     final Map<String, WidgetBuilder> routes = {
       for (final entry in all.entries)
-        entry.key:
-            _publicRoutes.contains(entry.key) ? entry.value : _guard(entry.value),
+        entry.key: _publicRoutes.contains(entry.key)
+            ? entry.value
+            : _guard(entry.value),
     };
 
     final loggedIn = FirebaseAuth.instance.currentUser != null;
     return MaterialApp(
       title: 'CampusCircle AI',
       debugShowCheckedModeBanner: false,
+      // Always the light theme, even when the phone is in dark mode
       theme: AppTheme.light,
-      // Follows the phone's light / dark setting
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: ThemeMode.light,
       initialRoute: loggedIn ? '/' : '/login',
       routes: routes,
     );

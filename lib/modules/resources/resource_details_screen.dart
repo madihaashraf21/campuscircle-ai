@@ -65,6 +65,17 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
     try {
       if (campusResource != null) {
         final item = campusResource!;
+        // The bookmark is matched by date, so wait until Firebase has saved it
+        if (item.isPending) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Still saving. Go back and open it again in a moment.',
+              ),
+            ),
+          );
+          return;
+        }
         final allLocal = await localRepo.getAll();
         final idx = allLocal.indexWhere((r) => isSameResource(r, item));
 
@@ -383,12 +394,22 @@ class _ResourceDetailsScreenState extends State<ResourceDetailsScreen> {
                   icon: const Icon(Icons.open_in_new),
                   label: const Text('Open paper'),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  "Can't open it? Ask the uploader to set Drive access to "
+                  "'Anyone with the link'.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
               if (notesContent.trim().isNotEmpty) ...[
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
                   onPressed: () => generateQuizFromNote(title, notesContent),
-                  icon: const Icon(Icons.auto_awesome),
+                  icon: const Icon(Icons.quiz),
                   label: const Text('Generate Quiz from this Note'),
                 ),
                 const SizedBox(height: 16),

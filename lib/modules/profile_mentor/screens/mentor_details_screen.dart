@@ -61,6 +61,8 @@ class _MentorDetailsScreenState extends State<MentorDetailsScreen> {
     final mentor = ModalRoute.of(context)!.settings.arguments as Mentor;
     // if the mentor has no subjects, show a "General" option
     final subjects = mentor.subjects.isEmpty ? ['General'] : mentor.subjects;
+    // Only one choice, so pick it for the user
+    if (_subject == null && subjects.length == 1) _subject = subjects.first;
 
     return Scaffold(
       appBar: AppBar(

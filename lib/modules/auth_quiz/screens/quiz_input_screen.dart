@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/quiz_models.dart';
 import '../services/gemini_service.dart';
 
@@ -51,13 +52,19 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _loading = true);
     try {
-      final questions =
-          await _service.generateQuiz(_notes.text.trim(), count: _count);
+      final questions = await _service.generateQuiz(
+        _notes.text.trim(),
+        count: _count,
+      );
       if (!mounted) return;
       Navigator.pushNamed(
         context,
         '/quiz',
-        arguments: QuizSession(title: _topic.text.trim(), questions: questions),
+        arguments: QuizSession(
+          title: _topic.text.trim(),
+          questions: questions,
+          notes: _notes.text.trim(),
+        ),
       );
     } on GeminiException catch (e) {
       _show(e.message);
@@ -95,8 +102,9 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
               TextFormField(
                 controller: _topic,
                 decoration: const InputDecoration(
-                    labelText: 'Topic (for example: Flutter Widgets)',
-                    border: OutlineInputBorder()),
+                  labelText: 'Topic (for example: Flutter Widgets)',
+                  border: OutlineInputBorder(),
+                ),
                 validator: (v) => (v == null || v.trim().isEmpty)
                     ? 'Enter a topic name'
                     : null,
@@ -106,9 +114,10 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
                 controller: _notes,
                 maxLines: 10,
                 decoration: const InputDecoration(
-                    labelText: 'Study notes',
-                    alignLabelWithHint: true,
-                    border: OutlineInputBorder()),
+                  labelText: 'Study notes',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
                 validator: (v) {
                   final value = v?.trim() ?? '';
                   if (value.isEmpty) return 'Paste your study notes';
@@ -122,8 +131,9 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
               DropdownButtonFormField<int>(
                 initialValue: _count,
                 decoration: const InputDecoration(
-                    labelText: 'Number of questions',
-                    border: OutlineInputBorder()),
+                  labelText: 'Number of questions',
+                  border: OutlineInputBorder(),
+                ),
                 items: const [
                   DropdownMenuItem(value: 5, child: Text('5 questions')),
                   DropdownMenuItem(value: 10, child: Text('10 questions')),
@@ -140,8 +150,9 @@ class _QuizInputScreenState extends State<QuizInputScreen> {
                       ? const SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.auto_awesome),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.play_arrow),
                   label: Text(_loading ? 'Generating...' : 'Generate quiz'),
                 ),
               ),

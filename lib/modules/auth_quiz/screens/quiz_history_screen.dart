@@ -14,6 +14,7 @@ class QuizHistoryScreen extends StatefulWidget {
 class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
   final _repo = QuizHistoryRepository();
   late Future<List<QuizAttempt>> _future;
+  String? _topic; // null means all topics
 
   @override
   void initState() {
@@ -92,8 +93,21 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
           if (snapshot.hasError) {
             return const Center(child: Text('Could not load your history.'));
           }
-          final items = snapshot.data ?? [];
-          if (items.isEmpty) {
+          final all = snapshot.data ?? [];
+          // Topic names, written the same way only once
+          final topics = <String>{
+            for (final a in all)
+              if (a.title.trim().isNotEmpty) a.title.trim(),
+          }.toList()..sort();
+          final items = _topic == null
+              ? all
+              : all
+                    .where(
+                      (a) =>
+                          a.title.trim().toLowerCase() == _topic!.toLowerCase(),
+                    )
+                    .toList();
+          if (all.isEmpty) {
             return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -159,6 +173,22 @@ class _QuizHistoryScreenState extends State<QuizHistoryScreen> {
                   ),
                 ),
               ),
+              if (topics.length > 1) ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: _topic,
+                  decoration: const InputDecoration(labelText: 'Topic'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('All topics'),
+                    ),
+                    for (final t in topics)
+                      DropdownMenuItem(value: t, child: Text(t)),
+                  ],
+                  onChanged: (v) => setState(() => _topic = v),
+                ),
+              ],
               const SizedBox(height: 8),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),

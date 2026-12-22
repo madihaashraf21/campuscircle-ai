@@ -15,6 +15,8 @@ class CampusResource {
   final String authorName;
   final String emailDomain;
   final DateTime createdAt;
+  // True for a few seconds after adding, until Firebase sets the real date
+  final bool isPending;
 
   const CampusResource({
     required this.id,
@@ -28,6 +30,7 @@ class CampusResource {
     required this.authorName,
     required this.emailDomain,
     required this.createdAt,
+    this.isPending = false,
   });
 
   factory CampusResource.fromFirestore(DocumentSnapshot doc) {
@@ -45,6 +48,7 @@ class CampusResource {
       authorName: (data['authorName'] ?? 'Student') as String,
       emailDomain: (data['emailDomain'] ?? '') as String,
       createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+      isPending: ts is! Timestamp,
     );
   }
 
@@ -77,8 +81,8 @@ class FirestoreResourceRepository {
   FirestoreResourceRepository({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance;
 
   CollectionReference get _collection => _firestore.collection('resources');
 
@@ -103,13 +107,15 @@ class FirestoreResourceRepository {
         .orderBy('createdAt', descending: true);
 
     return query.snapshots().map(
-          (snap) => snap.docs
-              .map(CampusResource.fromFirestore)
-              .where((r) =>
-                  (category == null || r.category == category) &&
-                  (semester == null || r.semester == semester))
-              .toList(),
-        );
+      (snap) => snap.docs
+          .map(CampusResource.fromFirestore)
+          .where(
+            (r) =>
+                (category == null || r.category == category) &&
+                (semester == null || r.semester == semester),
+          )
+          .toList(),
+    );
   }
 
   Future<void> addCampusResource({

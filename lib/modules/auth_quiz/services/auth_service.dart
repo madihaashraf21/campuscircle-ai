@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../../../core/database/app_database.dart';
 
 class AuthService {
@@ -70,7 +71,12 @@ class AuthService {
     await _auth.sendPasswordResetEmail(email: email);
   }
 
-  Future<void> logout() => _auth.signOut();
+  // Quiz history, summaries and bookmarks are saved on this phone without a
+  // user id, so they are cleared on logout. The next user starts fresh.
+  Future<void> logout() async {
+    await AppDatabase.instance.clearAll();
+    await _auth.signOut();
+  }
 
   // Deletes the account and all of the user's data.
   // Firebase asks for the password again before an account can be deleted.
