@@ -121,6 +121,37 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
               ),
             ),
           ),
+          // Opened from History: the notes stay folded so the page stays short
+          if (!a.saveToHistory && a.notes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                leading: const Icon(Icons.notes),
+                title: const Text('Study notes'),
+                shape: const Border(),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.notes),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        '/quiz-input',
+                        (r) => r.settings.name == '/',
+                        arguments: {'focusTopic': a.title, 'notes': a.notes},
+                      ),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retake with these notes'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           for (int i = 0; i < total; i++) _reviewCard(a, i),
           if (a.saveToHistory) ...[
