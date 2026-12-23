@@ -23,7 +23,6 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final args = ModalRoute.of(context)?.settings.arguments as Map?;
     _title = (args?['title'] as String?) ?? 'Summary';
     _notes = (args?['notes'] as String?) ?? '';
-    // The input screen already made the summary, so show it straight away
     final ready = args?['result'];
     _future = ready is SummaryResult
         ? Future.value(ready)
@@ -39,8 +38,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
       await SummaryRepository().save(title: _title, result: result);
       setState(() => _saved = true);
       _showMessage('Summary saved');
-    } catch (e) {
-      _showMessage('Could not save summary: $e');
+    } catch (_) {
+      _showMessage('Could not save the summary. Please try again.');
     }
   }
 
@@ -118,7 +117,6 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Opens AI Quiz with the same notes already filled in
                 SizedBox(
                   width: double.infinity,
                   height: 48,

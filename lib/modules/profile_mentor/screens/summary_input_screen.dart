@@ -9,6 +9,9 @@ class SummaryInputScreen extends StatefulWidget {
 }
 
 class _SummaryInputScreenState extends State<SummaryInputScreen> {
+  static const int _minNotesLength = 50;
+  static const int _maxNotesLength = 12000;
+
   final _titleController = TextEditingController();
   final _notesController = TextEditingController();
   final _gemini = GeminiService();
@@ -26,11 +29,16 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // The summary is made here, so the user stays on this screen while it loads
   Future<void> _generate() async {
     final notes = _notesController.text.trim();
     if (notes.isEmpty) {
       _showMessage('Please paste some notes first');
+      return;
+    }
+    if (notes.length < _minNotesLength) {
+      _showMessage(
+        'Notes are too short. Please add at least $_minNotesLength characters.',
+      );
       return;
     }
     final title = _titleController.text.trim();
@@ -57,6 +65,8 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final length = _notesController.text.trim().length;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI Notes Summary'),
@@ -94,10 +104,15 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
                   controller: _notesController,
                   enabled: !_loading,
                   maxLines: 10,
-                  decoration: const InputDecoration(
+                  maxLength: _maxNotesLength,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
                     labelText: 'Paste your notes here',
                     alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
+                    helperText: length < _minNotesLength
+                        ? 'At least $_minNotesLength characters ($length so far)'
+                        : null,
                   ),
                 ),
                 const SizedBox(height: 22),
@@ -113,7 +128,6 @@ class _SummaryInputScreenState extends State<SummaryInputScreen> {
             ),
           ),
 
-          // Light cover with a small loading box, the form stays visible behind
           if (_loading)
             Positioned.fill(
               child: Container(
