@@ -74,8 +74,17 @@ class AuthService {
   // Quiz history, summaries and bookmarks are saved on this phone without a
   // user id, so they are cleared on logout. The next user starts fresh.
   Future<void> logout() async {
-    await AppDatabase.instance.clearAll();
+    await _clearPhoneData();
     await _auth.signOut();
+  }
+
+  // SQLite does not run on the web, so there is nothing to clear there
+  Future<void> _clearPhoneData() async {
+    try {
+      await AppDatabase.instance.clearAll();
+    } catch (_) {
+      // Nothing saved on this device
+    }
   }
 
   // Deletes the account and all of the user's data.
@@ -120,7 +129,7 @@ class AuthService {
     }
 
     await _db.collection('users').doc(user.uid).delete();
-    await AppDatabase.instance.clearAll();
+    await _clearPhoneData();
     await user.delete();
   }
 
